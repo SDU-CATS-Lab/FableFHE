@@ -1489,8 +1489,8 @@ Tensor moddown_cuda(
     const Tensor& param_power_of_roots,
     const Tensor& inverse_power_of_roots_div_two,
     const Tensor& inverse_scaled_power_of_roots_div_two) {
-  auto res = to.clone();
-  res.resize_({curr_limbs * param_degree});
+    auto from_ = from.clone();
+    auto res = at::empty({curr_limbs * param_degree}, from.options());
   moddown_cuda_template(
       from,
       curr_limbs,

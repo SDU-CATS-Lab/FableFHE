@@ -1116,7 +1116,7 @@ def slot_resize(x, slots, cryptoContext):
             x.is_ext,
             cryptoContext,
         )
-        res = homo_mul_pt(x, mask, cryptoContext)
+        res = homo_mul_pt_pairwise(x, mask, cryptoContext)
         for i in range(int(math.log2(slots)), int(math.log2(x.slots))):
             res = homo_add(res, homo_rotate(res, 1 << i, cryptoContext), cryptoContext)
     res.slots = slots

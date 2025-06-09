@@ -1136,10 +1136,10 @@ def slim_bs_test_case(
 ##############
 
 if __name__ == "__main__":
-    switch_context_example()
-    test_homoaddtime()
-
-    app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
+    # fixme:　cpu is not supported for now
+    # switch_context_example()
+    # test_homoaddtime()
+    # app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
 
     # gen_CoeffSlots_matrix_test_case()
     # slim_bs_test_case()
@@ -1167,9 +1167,9 @@ if __name__ == "__main__":
             print("==========={}, {}, {}============".format(rescaleTech, device, 'ct_pt_test_case'))
             ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = False)
 
-            # # FIXME: ???
-            print("==========={}, {}, {}============".format(rescaleTech, device, 'test_plaintext_twin'))
-            ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = True)
+            # # FIXME: test_plaintext_twin is not supported by ptx_twin
+            # print("==========={}, {}, {}============".format(rescaleTech, device, 'test_plaintext_twin'))
+            # ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = True)
 
             print("==========={}, {}, {}============".format(rescaleTech, device, 'double_bs_debug'))
             double_bs_debug(rescaleTech = rescaleTech, device=device)

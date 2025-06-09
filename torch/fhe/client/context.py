@@ -777,6 +777,7 @@ class __FOR_SAVE_ONLY_Context:
             for logBsSlots, level_budget in zip(logBsSlots_list, levelBudget_list):
                 # print("BsContext_map: ", logBsSlots)
                 if config.ENCODE_BS_FFT:
+                    # print(f"[DEBUG] Type of BsContext_map[{logBsSlots}] = {type(self.BsContext_map[str(logBsSlots)])}")
                     self.BsContext_map[str(logBsSlots)].eval_bootstrap_setup_OPENFHE(
                         self, level_budget, dim1, (1 << logBsSlots), 0
                     )
@@ -796,9 +797,11 @@ class __FOR_SAVE_ONLY_Context:
                         encode_values_tmp["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i][j]
 
                 for key, value in self.BsContext_map.items():
-                    self.BsContext_map[key] = {"paramsDec" : value.paramsDec, "paramsEnc" : value.paramsEnc}
+                    # self.BsContext_map[key] = {"paramsDec" : value.paramsDec, "paramsEnc" : value.paramsEnc}
+                    self.BsContext_map[key].paramsDec = value.paramsDec
+                    self.BsContext_map[key].paramsEnc = value.paramsEnc
 
-                paramsEnc = self.BsContext_map[str(logBsSlots)]["paramsEnc"]
+                paramsEnc = self.BsContext_map[str(logBsSlots)].paramsEnc
                 for s in reversed(range(paramsEnc.level_budget)):
                     giant_step = paramsEnc.giant_step
                     baby_step = paramsEnc.baby_step
@@ -821,7 +824,7 @@ class __FOR_SAVE_ONLY_Context:
                         encodes_new = self.merge_ciphers(encodes_new)
                         self.encode_values["NEW_{}_{}_{}_{}".format("C2S", logBsSlots, s, i)] = encodes_new
 
-                paramsDec = self.BsContext_map[str(logBsSlots)]["paramsDec"]
+                paramsDec = self.BsContext_map[str(logBsSlots)].paramsDec
                 for s in range(paramsDec.level_budget):
                     giant_step = paramsDec.giant_step
                     baby_step = paramsDec.baby_step

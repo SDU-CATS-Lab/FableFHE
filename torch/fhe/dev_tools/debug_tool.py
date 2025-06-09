@@ -88,7 +88,6 @@ def plaintext_twin(func):
             "homo_sub",
             "homo_square",
             "homo_mul",
-            "homo_mul_pt",
             "homo_add_pt",
             "homo_mul_scalar_int",
             "homo_mul_scalar_double",
@@ -122,6 +121,8 @@ def plaintext_twin(func):
                     assert args[1] // args[0].slots == (args[1] + args[0].slots - 1) // args[0].slots # only support slots be power of 2
                     repeat_times = args[1] // args[0].slots
                     res.ptx_twin = np.tile(args[0].ptx_twin[:args[0].slots], repeat_times)
+            else:
+                print(f"{func.__name__} not implemented for ptw_twin")
 
         #check
         cryptoContext = args[-1]

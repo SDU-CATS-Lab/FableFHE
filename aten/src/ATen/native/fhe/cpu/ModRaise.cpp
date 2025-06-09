@@ -53,33 +53,31 @@ static void switch_modulus_template(
 }
 
 Tensor mod_raise_cpu(
-    const Tensor& res,
     const Tensor& in,
     int64_t N,
     int64_t L0,
-    int64_t logN,
-    int64_t level,
+    int64_t old_primes,
     const Tensor& moduliQ,
+    const Tensor& switch_modulus_map,
     const Tensor& inverse_power_of_roots_div_two,
     const Tensor& inverse_scaled_power_of_roots_div_two,
     const Tensor& param_power_of_roots_shoup,
-    const Tensor& param_power_of_roots,
-    const Tensor& barret_ratio,
-    const Tensor& barret_k) {
-  Tensor out = at::empty_like(res).resize_({L0 * N});
+    const Tensor& param_power_of_roots) {
+  Tensor out = at::empty_like(in).resize_({L0 * N});
   //   out.resize_({2, (curr_limbs + alpha) * param_degree});
-  switch_modulus_template(
-      out,
-      in,
-      N,
-      L0,
-      logN,
-      level,
-      moduliQ,
-      inverse_power_of_roots_div_two,
-      inverse_scaled_power_of_roots_div_two,
-      param_power_of_roots_shoup,
-      param_power_of_roots);
+  TORCH_INTERNAL_ASSERT(false, "mod_raise_cpu is not implemented yet.");
+  //   switch_modulus_template(
+//       out,
+//       in,
+//       N,
+//       L0,
+//       logN,
+//       level,
+//       moduliQ,
+//       inverse_power_of_roots_div_two,
+//       inverse_scaled_power_of_roots_div_two,
+//       param_power_of_roots_shoup,
+//       param_power_of_roots);
   return out;
 }
 

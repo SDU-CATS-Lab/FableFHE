@@ -109,15 +109,14 @@ static void drop_last_element_scale_template(
 }
 
 Tensor drop_last_element_scale_cpu(
-    const Tensor& to,
     const Tensor& from,
     int64_t curr_limbs,
     int64_t l,
     int64_t L,
     int64_t N,
+    int64_t old_primes,
     const Tensor& param_primes,
-    const Tensor& param_barret_ratio,
-    const Tensor& param_barret_k,
+    const Tensor& switch_modulus_map,
     const Tensor& param_power_of_roots_shoup,
     const Tensor& param_power_of_roots,
     const Tensor& inverse_power_of_roots_div_two,
@@ -126,74 +125,31 @@ Tensor drop_last_element_scale_cpu(
     const Tensor& qlql_inv_mod_ql_div_ql_mod_q_shoup,
     const Tensor& q_inv_mod_q,
     const Tensor& q_inv_mod_q_shoup) {
-  auto res = at::empty((curr_limbs - 1) * N, to.options());
-  auto workspace = at::empty(curr_limbs * N, to.options());
+  auto res = at::empty((curr_limbs - 1) * N, from.options());
+  // auto workspace = at::empty(curr_limbs * N, from.options());
+  TORCH_INTERNAL_ASSERT(false, "drop_last_element_scale_cpu is not implemented yet.");
 
-  drop_last_element_scale_template(
-      res,
-      from,
-      curr_limbs,
-      l,
-      L,
-      N,
-      param_primes,
-      param_barret_ratio,
-      param_barret_k,
-      param_power_of_roots_shoup,
-      param_power_of_roots,
-      inverse_power_of_roots_div_two,
-      inverse_scaled_power_of_roots_div_two,
-      qlql_inv_mod_ql_div_ql_mod_q,
-      qlql_inv_mod_ql_div_ql_mod_q_shoup,
-      q_inv_mod_q,
-      q_inv_mod_q_shoup,
-      workspace);
+  // drop_last_element_scale_template(
+  //     res,
+  //     from,
+  //     curr_limbs,
+  //     l,
+  //     L,
+  //     N,
+  //     param_primes,
+  //     param_barret_ratio,
+  //     param_barret_k,
+  //     param_power_of_roots_shoup,
+  //     param_power_of_roots,
+  //     inverse_power_of_roots_div_two,
+  //     inverse_scaled_power_of_roots_div_two,
+  //     qlql_inv_mod_ql_div_ql_mod_q,
+  //     qlql_inv_mod_ql_div_ql_mod_q_shoup,
+  //     q_inv_mod_q,
+  //     q_inv_mod_q_shoup,
+  //     workspace);
 
   return res;
 }
 
-Tensor& drop_last_element_scale_cpu_(
-    Tensor& to,
-    const Tensor& from,
-    int64_t curr_limbs,
-    int64_t l,
-    int64_t level,
-    int64_t param_degree,
-    const Tensor& param_primes,
-    const Tensor& param_barret_ratio,
-    const Tensor& param_barret_k,
-    const Tensor& param_power_of_roots_shoup,
-    const Tensor& param_power_of_roots,
-    const Tensor& inverse_power_of_roots_div_two,
-    const Tensor& inverse_scaled_power_of_roots_div_two,
-    const Tensor& qlql_inv_mod_ql_div_ql_mod_q,
-    const Tensor& qlql_inv_mod_ql_div_ql_mod_q_shoup,
-    const Tensor& q_inv_mod_q,
-    const Tensor& q_inv_mod_q_shoup) {
-  to.resize_({(curr_limbs - 1) * param_degree});
-  return to;
-}
-
-Tensor& drop_last_element_scale_cpu_out(
-    const Tensor& to,
-    const Tensor& from,
-    int64_t curr_limbs,
-    int64_t l,
-    int64_t level,
-    int64_t param_degree,
-    const Tensor& param_primes,
-    const Tensor& param_barret_ratio,
-    const Tensor& param_barret_k,
-    const Tensor& param_power_of_roots_shoup,
-    const Tensor& param_power_of_roots,
-    const Tensor& inverse_power_of_roots_div_two,
-    const Tensor& inverse_scaled_power_of_roots_div_two,
-    const Tensor& qlql_inv_mod_ql_div_ql_mod_q,
-    const Tensor& qlql_inv_mod_ql_div_ql_mod_q_shoup,
-    const Tensor& q_inv_mod_q,
-    const Tensor& q_inv_mod_q_shoup,
-    Tensor& res) {
-  res.resize_({(curr_limbs - 1) * param_degree});
-  return res;
-}
 } // namespace at::native

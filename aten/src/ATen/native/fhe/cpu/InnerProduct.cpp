@@ -88,7 +88,6 @@ static void innerproduct_template(
 }
 
 Tensor innerproduct_cpu(
-    const Tensor& res,
     const Tensor& in,
     const Tensor& bx,
     const Tensor& ax,
@@ -100,9 +99,9 @@ Tensor innerproduct_cpu(
     const Tensor& barret_ratio,
     const Tensor& barret_k,
     const Tensor& workspace) {
-  Tensor out = at::empty_like(res);
   int64_t sizeQP = primes.numel();
   int64_t sizeP = sizeQP - L;
+  auto out = at::empty((2 * (curr_limbs + sizeP) * N), in.options());
   out.resize_({2, (curr_limbs + sizeP) * N});
   innerproduct_template(
       in,

@@ -114,7 +114,6 @@ GENERATE_FUNCTION(vneg, 0)
       const Tensor& b,                                      \
       const Tensor& mod BARRET_PARAMS_##HAS_BARRET,         \
       int64_t cur_limbs) {                                  \
-    TORCH_INTERNAL_ASSERT(a.dim() == 2);                    \
     auto N = static_cast<int>(a.sizes()[1]);                \
     NAME##_mod(                                             \
         N,                                                  \

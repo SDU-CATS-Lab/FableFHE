@@ -161,50 +161,58 @@ def coeffs_slots_conversion(ciphertext, direction: str, slots: int, level_budget
         if s == loop_range[-1] and rem:
             giant_step = rem_giant
             baby_step = rem_baby
-            num_rotations = rem_rots
 
-        digits_ext = hybrid_keyswitch.modup_to_ext(
-            homo_ops.extract_cv(result, 1, cryptoContext), cryptoContext
-        )
 
+        active_rotations = [
+            rot_in[s][j] for j in range(giant_step)
+            if rot_in[s][j] != 0
+        ]
+
+        batched_rotated_cipher = homo_ops.eval_fast_rotate_and_add_batch(result, active_rotations, False, cryptoContext)
         fast_rotation_ext = []
 
         for j in range(giant_step):
             if rot_in[s][j] != 0:
-                fast_rotation_ext.append(
-                    homo_ops.eval_fast_rotate(
-                        digits_ext, result, rot_in[s][j], True, False, cryptoContext
-                    )
-                )
+                fast_rotation_ext.append(batched_rotated_cipher[rot_in[s][j]])
             else:
                 fast_rotation_ext.append(
                     hybrid_keyswitch.key_switch_P_ext(result, cryptoContext)
                 )
+        fast_rotation_ext = homo_ops.merge_ciphers(fast_rotation_ext)
 
+        # digits_ext = hybrid_keyswitch.modup_to_ext(
+        #     homo_ops.extract_cv(result, 1, cryptoContext), cryptoContext
+        # )
+        # for j in range(giant_step):
+        #     if rot_in[s][j] != 0:
+        #         fast_rotation_ext.append(
+        #             homo_ops.eval_fast_rotate_and_add(
+        #                 digits_ext, result, rot_in[s][j], False, cryptoContext
+        #             )
+        #         )
+        #     else:
+        #         print("not rot ", "dir: ", direction, " s: ", s, ", j: ", j, " of ", giant_step)
+        #         fast_rotation_ext.append(
+        #             hybrid_keyswitch.key_switch_P_ext(result, cryptoContext)
+                # )
+
+        inner_exts = []
         for i in range(baby_step):
-            G = giant_step * i
-            name = "{}_{}_{}_{}".format(direction, logSlots, s, G)
-            inner_ext = homo_ops.homo_mul_pt(
-                fast_rotation_ext[0],
-                homo_ops.encode(cryptoContext.encode_values[name], name, cryptoContext.L - fast_rotation_ext[0].cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext),
+            name = "NEW_{}_{}_{}_{}".format(direction, logSlots, s, i)
+            encodes_new = homo_ops.encode(cryptoContext.encode_values[name], name, cryptoContext.L - fast_rotation_ext.cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext)
+            inner_ext = homo_ops.pairwise_mac(
+                fast_rotation_ext,
+                encodes_new,
+                encodes_new.cv.shape[1],
                 cryptoContext
             )
-            for j in range(1, giant_step):
-                if (G + j) != num_rotations:
-                    name = "{}_{}_{}_{}".format(direction, logSlots, s, G+j)
-                    tmp_ext = homo_ops.homo_mul_pt(
-                        fast_rotation_ext[j],
-                        homo_ops.encode(cryptoContext.encode_values[name], name, cryptoContext.L - fast_rotation_ext[j].cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext),
-                        cryptoContext
-                    )
-                    inner_ext = homo_ops.homo_add(inner_ext, tmp_ext, cryptoContext)
-
             if i == 0:
                 inner_ext_cv0 = homo_ops.extract_cv(inner_ext, 0, cryptoContext)
                 first_acc = hybrid_keyswitch.moddown_from_ext(
                     inner_ext_cv0, cryptoContext
                 )
-                outer_ext = homo_ops.extract_cv(inner_ext, 1, cryptoContext, append_zeros=True)
+                inner_exts.append(homo_ops.extract_cv(inner_ext, 1, cryptoContext, append_zeros=True))
+                outer_ext = inner_exts[-1]
             else:
                 if rot_out[s][i] != 0:
                     inner = hybrid_keyswitch.moddown_from_ext(inner_ext, cryptoContext)
@@ -220,9 +228,10 @@ def coeffs_slots_conversion(ciphertext, direction: str, slots: int, level_budget
                         inner_cv1, cryptoContext
                     )
                     inner_ext = homo_ops.eval_fast_rotate(
-                        inner_digits, None, rot_out[s][i], False, None, cryptoContext
+                        inner_digits, rot_out[s][i], cryptoContext
                     )
-                    outer_ext = homo_ops.homo_add(outer_ext, inner_ext, cryptoContext)
+                    inner_exts.append(inner_ext)
+                    # outer_ext = homo_ops.homo_add(outer_ext, inner_ext, cryptoContext)
                 else:
                     inner_ext_cv0 = homo_ops.extract_cv(inner_ext, 0, cryptoContext)
                     first = hybrid_keyswitch.moddown_from_ext(
@@ -230,7 +239,8 @@ def coeffs_slots_conversion(ciphertext, direction: str, slots: int, level_budget
                     )
                     first_acc = homo_ops.homo_add(first_acc, first, cryptoContext)
                     inner_ext = homo_ops.extract_cv(inner_ext, 1, cryptoContext, append_zeros=True)
-                    outer_ext = homo_ops.homo_add(outer_ext, inner_ext, cryptoContext)
+                    inner_exts.append(inner_ext)
+                outer_ext = homo_ops.homo_add(outer_ext, inner_ext, cryptoContext)
         outer = hybrid_keyswitch.moddown_from_ext(outer_ext, cryptoContext)
         first_full_cv = homo_ops.extract_cv(first_acc, 0, cryptoContext, append_zeros=True)
         result = homo_ops.homo_add(outer, first_full_cv, cryptoContext)
@@ -252,31 +262,25 @@ def eval_linear_transform(ct, scheme):
 
 @decorator_factory
 def mod_raise(cipher, L0, cryptoContext):
-    cv = [
-        torch.mod_raise(
-            cryptoContext.mod_raise_out,
-            cv,
+    cv = torch.mod_raise(
+            cipher.cv,
             N=cryptoContext.N,
             L0=L0,
-            logN=cryptoContext.logN,
-            L=cryptoContext.L,
+            old_prime=cryptoContext.primes_list[0],
             primes=cryptoContext.primes,
+            switch_modulus_map=cryptoContext.switch_modulus_map,
             inverse_power_of_roots_div_two=cryptoContext.inverse_power_of_roots_div_two,
             inverse_scaled_power_of_roots_div_two=cryptoContext.inverse_scaled_power_of_roots_div_two,
             power_of_roots_shoup=cryptoContext.power_of_roots_shoup,
-            power_of_roots=cryptoContext.power_of_roots,
-            barret_ratio=cryptoContext.barret_ratio,
-            barret_k=cryptoContext.barret_k,
-        ).reshape(-1, cryptoContext.N)
-        for cv in cipher.cv
-    ]
+            power_of_roots=cryptoContext.power_of_roots
+        )
     return cipher.cipher_like(cv, L0)
 
 
 @decorator_factory
 def mult_by_monomial_inplace(cipher, monomial_degree, cryptoContext):
-    F.cv_mul_by_monomial(cipher.cv[0], cipher.cur_limbs, monomial_degree, cryptoContext)
-    F.cv_mul_by_monomial(cipher.cv[1], cipher.cur_limbs, monomial_degree, cryptoContext)
+    F.cv_mul_by_monomial(cipher.cv, cipher.cur_limbs, monomial_degree, cryptoContext)
+    # F.cv_mul_by_monomial(cipher.cv[1], cipher.cur_limbs, monomial_degree, cryptoContext)
     return cipher
 
 

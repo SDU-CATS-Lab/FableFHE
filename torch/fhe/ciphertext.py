@@ -20,6 +20,11 @@ class Cipher:
         else:
             self.cipher_id = cipher_id
 
+    def cv0(self): #todo: to be removed?
+        return self.cv[0:1]
+    def cv1(self): #todo: to be removed?
+        return self.cv[1:2]
+
     def cipher_like(
         self,
         cv,
@@ -44,15 +49,14 @@ class Cipher:
         return res
 
     def deep_copy(self):
-        return self.cipher_like([x.clone() for x in self.cv], cipher_id="assign")
+        return self.cipher_like(self.cv.clone(), cipher_id="assign")
 
     def shallow_copy(self):
         return self.cipher_like(self.cv, cipher_id="copy")
 
     def __repr__(self):
         s = "Cipher(\n"
-        for i, cv in enumerate(self.cv):
-            s += f"cv{i}={cv[:self.cur_limbs]},\n"
+        s += f"cv={self.cv[:, :self.cur_limbs]},\n"
         s += f"cur_limbs={self.cur_limbs}\n"
         s += f"scaling_factor={self.scaling_factor}\n"
         s += f"noise_deg={self.noise_deg}\n"

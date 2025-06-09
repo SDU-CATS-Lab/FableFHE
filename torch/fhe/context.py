@@ -95,10 +95,19 @@ def parse_content_map(gpufhe_content_map, device, config):
     encode_params_ksiPows = get_item("encode_params_ksiPows", gpufhe_content_map)
     encode_params_rotGroup = get_item("encode_params_rotGroup", gpufhe_content_map)
     encode_bitrev_indices = get_item("encode_bitrev_indices", gpufhe_content_map)
+    BsContext_map = get_item("BsContext_map", gpufhe_content_map) #todo: ???
+
+    switch_modulus_map = [[0] * len(primes) for _ in range(len(primes))] #[old][new]
+    for i in range(len(primes)):
+        new_prime = int(primes[i])
+        for j in range(len(primes)):
+            old_prime = int(primes[j])
+            switch_modulus_map[j][i] = new_prime - ((old_prime % new_prime) if old_prime > new_prime else old_prime)
 
     q_mu = torch.tensor(q_mu, dtype = torch.uint64)
     moduliQ = torch.tensor(moduliQ, dtype = torch.uint64)
     primes = torch.tensor(primes, dtype = torch.uint64)
+    switch_modulus_map = torch.tensor(switch_modulus_map, dtype = torch.uint64)
     power_of_roots = torch.tensor(power_of_roots, dtype = torch.uint64)
     power_of_roots_shoup = torch.tensor(power_of_roots_shoup, dtype = torch.uint64)
     inverse_power_of_roots_div_two = torch.tensor(inverse_power_of_roots_div_two, dtype = torch.uint64)
@@ -152,10 +161,10 @@ def parse_content_map(gpufhe_content_map, device, config):
 
     for key_name in slots_left_rot_key_map:
         for key in slots_left_rot_key_map[str(key_name)]:
-            left_rot_key_map[key] = [
+            left_rot_key_map[key] = torch.stack([
                 torch.tensor(v, dtype=torch.uint64)
                 for v in total_left_rot_key_map[key]
-            ]
+            ], dim=0)
     for key_name in slots_precompute_auto_map:
         for key, value in slots_precompute_auto_map[str(key_name)].items():
             precompute_auto_map[key] = torch.tensor(
@@ -164,7 +173,9 @@ def parse_content_map(gpufhe_content_map, device, config):
 
     for key, value in encode_values.items():
         if isinstance(value, Plaintext):
-            encode_values[key].cv = [torch.tensor(value.cv, dtype = torch.uint64)]
+            encode_values[key].cv = torch.tensor(value.cv, dtype = torch.uint64)
+            if(encode_values[key].cv.dim() != 4):
+                encode_values[key].cv = encode_values[key].cv.unsqueeze(0)
             Cipher._id_counter = max(Cipher._id_counter, value.cipher_id)
         elif isinstance(value, PreEncodeValues):
             encode_values[key].encoded_values = torch.tensor(value.encoded_values)
@@ -195,6 +206,7 @@ def parse_content_map(gpufhe_content_map, device, config):
         False,
         False,
         primes,
+        switch_modulus_map,
         barret_k,
         barret_ratio,
         dmoduliQ,
@@ -249,6 +261,7 @@ def parse_content_map(gpufhe_content_map, device, config):
         encode_values,
         QbarretKplusPbarretK_map,
         QbarretRatioplusPbarretRatio_map,
+        BsContext_map
     )
 
 
@@ -280,6 +293,7 @@ class Context:
         inBS,
         in_check_period,
         primes,
+        switch_modulus_map,
         barret_k,
         barret_ratio,
         dmoduliQ,
@@ -333,7 +347,8 @@ class Context:
         encode_bitrev_indices,
         encode_values,
         QbarretKplusPbarretK_map,
-        QbarretRatioplusPbarretRatio_map
+        QbarretRatioplusPbarretRatio_map,
+        BsContext_map
     ):
 
         #  self, gpufhe_content_map, config):
@@ -367,12 +382,15 @@ class Context:
 
         # for common op
         self.primes = primes.clone().to(device)
-        self.barret_k = barret_k
-        self.barret_ratio = barret_ratio
-        self.dmoduliQ = dmoduliQ
-        self.pHatInvModp = pHatInvModp
-        self.pHatModp = pHatModp
-        self.pHatModq = pHatModq
+        self.primes_list = self.primes.cpu().tolist()
+        self.switch_modulus_map = switch_modulus_map.clone().to(device)
+        self.barret_k = barret_k.to(device)
+        # self.mont_inv = mont_inv
+        self.barret_ratio = barret_ratio.to(device)
+        # self.dmoduliQ = dmoduliQ #todo: to be removed? usage???
+        # self.pHatInvModp = pHatInvModp #todo: to be removed?
+        # self.pHatModp = pHatModp #todo: to be removed?
+        # self.pHatModq = pHatModq
         self.p_mu = p_mu
         self.q_mu = q_mu.clone().to(device)
         self.moduliP_scalar = moduliP_scalar
@@ -380,6 +398,7 @@ class Context:
         self.moduliQ = moduliQ.clone().to(device)
         self.scalingFactorsReal = scalingFactorsReal
         self.scalingFactorsRealBig = scalingFactorsRealBig
+        self.BsContext_map = BsContext_map
 
         # for cv_mul
         self.PModq = PModq
@@ -420,7 +439,7 @@ class Context:
         self.power_of_roots_shoup = power_of_roots_shoup.clone().to(device)
 
         # for rotation
-        self.left_rot_key_map = {key: [value[0].clone().to("cpu"), value[1].clone().to("cpu")] for key, value in left_rot_key_map.items()}
+        self.left_rot_key_map = {key: value.clone().to("cpu") for key, value in left_rot_key_map.items()}
         self.precompute_auto_map = {key: value.clone().to("cpu") for key, value in precompute_auto_map.items()}
 
         # for cv_drop
@@ -442,7 +461,7 @@ class Context:
         for key, value in encode_values.items():
             if isinstance(value, Plaintext):
                 self.encode_values[key] = value.deep_copy()
-                self.encode_values[key].cv = [cv.to(device) for cv in self.encode_values[key].cv]
+                self.encode_values[key].cv = self.encode_values[key].cv.to(device)
             elif isinstance(value, PreEncodeValues):
                 self.encode_values[key] = value.deep_copy()
                 self.encode_values[key].encoded_values = self.encode_values[key].encoded_values.to(device)
@@ -451,9 +470,7 @@ class Context:
             
         if config.AUTO_LOAD_KEYS and device == "cuda":
             for key, value in self.left_rot_key_map.items():
-                self.left_rot_key_map[key] = [
-                    value[0].cuda(), value[1].cuda()
-                ]
+                self.left_rot_key_map[key] = value.cuda()
             for key, value in self.precompute_auto_map.items():
                 self.precompute_auto_map[key] = value.cuda()
 
@@ -484,6 +501,7 @@ class Context:
             self.inBS,
             self.in_check_period,
             self.primes,
+            self.switch_modulus_map,
             self.barret_k,
             self.barret_ratio,
             self.dmoduliQ,
@@ -537,7 +555,8 @@ class Context:
             self.encode_bitrev_indices,
             self.encode_values,
             self.QbarretKplusPbarretK_map,
-            self.QbarretRatioplusPbarretRatio_map
+            self.QbarretRatioplusPbarretRatio_map,
+            self.BsContext_map
         )
 
     def cuda(self):
@@ -587,12 +606,12 @@ class Context:
             cur_limbs = 0
         l = cur_limbs
         if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
-            return self.dmoduliQ[l]
+            return self.moduliQ_scalar[l]
         return self.approxSF
 
     def get_rotation_key(self, rot_index):
         if self.device == "cuda" and not self.left_rot_key_map[rot_index][0].is_cuda:
-            return [self.left_rot_key_map[rot_index][0].cuda(), self.left_rot_key_map[rot_index][1].cuda()]
+            return self.left_rot_key_map[rot_index].cuda()
         else:
             return self.left_rot_key_map[rot_index]
 
@@ -601,3 +620,4 @@ class Context:
             return self.precompute_auto_map[key].cuda()
         else:
             return self.precompute_auto_map[key]
+

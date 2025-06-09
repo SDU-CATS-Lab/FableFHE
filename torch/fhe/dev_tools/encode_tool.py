@@ -64,7 +64,6 @@ def pre_encode(x, slots, cryptoContext):
     )
     return encoded_val
 
-
 middle_encoded_vals = {}
 end_encoded_vals = {}
 

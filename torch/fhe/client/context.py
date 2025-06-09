@@ -3,6 +3,7 @@ import warnings
 import pickle
 import sympy
 import cmath
+import torch
 from .bs_context import *
 
 class __FOR_SAVE_ONLY_Context:
@@ -456,7 +457,7 @@ class __FOR_SAVE_ONLY_Context:
             rev = ((rev[:, None] >> bits) & 1).dot(1 << (k-1-bits))
             return rev
 
-        self.encode_bitrev_indices = {log_slot: _bitrev_indices(log_slot) for log_slot in range(2, self.logN)}
+        self.encode_bitrev_indices = {log_slot : _bitrev_indices(log_slot) for log_slot in range(2, self.logN)}
 
 
         # for cuda context
@@ -770,11 +771,11 @@ class __FOR_SAVE_ONLY_Context:
         NO_BS = False
         if logBsSlots_list[0] == 0 and levelBudget_list == [[0, 0]]:
             NO_BS = True
-
+        encode_values_tmp = {}
         # BsContextMembers_dict = {}
         if NO_BS == False:
             for logBsSlots, level_budget in zip(logBsSlots_list, levelBudget_list):
-                print("BsContext_map: ", logBsSlots)
+                # print("BsContext_map: ", logBsSlots)
                 if config.ENCODE_BS_FFT:
                     self.BsContext_map[str(logBsSlots)].eval_bootstrap_setup_OPENFHE(
                         self, level_budget, dim1, (1 << logBsSlots), 0
@@ -786,13 +787,64 @@ class __FOR_SAVE_ONLY_Context:
                     )
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i])):
-                        self.encode_values["{}_{}_{}_{}".format("C2S", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i][j]
+                        # print("{}_{}_{}_{}".format("GEN C2S", logBsSlots, i, j))
+                        encode_values_tmp["{}_{}_{}_{}".format("C2S", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i][j]
 
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i])):
-                        self.encode_values["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i][j]
+                        # print("{}_{}_{}_{}".format("GEN S2C", logBsSlots, i, j))
+                        encode_values_tmp["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i][j]
 
-        self.BsContext_map = None
+                for key, value in self.BsContext_map.items():
+                    self.BsContext_map[key] = {"paramsDec" : value.paramsDec, "paramsEnc" : value.paramsEnc}
+
+                paramsEnc = self.BsContext_map[str(logBsSlots)]["paramsEnc"]
+                for s in reversed(range(paramsEnc.level_budget)):
+                    giant_step = paramsEnc.giant_step
+                    baby_step = paramsEnc.baby_step
+                    num_rotations = paramsEnc.num_rotations
+                    if s == 0 and paramsEnc.layers_rem:
+                        giant_step = paramsEnc.giant_step_rem
+                        baby_step = paramsEnc.baby_step_rem
+                        num_rotations = paramsEnc.num_rotations_rem
+
+                    for i in range(baby_step):
+                        G = giant_step * i
+                        encodes_new = []
+                        for j in range(giant_step):
+                            if (G + j) != num_rotations:
+                                name = "{}_{}_{}_{}".format("C2S", logBsSlots, s, G+j)
+                                encodes_new.append(encode_values_tmp[name])
+
+                        for j in range(len(encodes_new)):
+                            encodes_new[j].cv = encodes_new[j].cv.reshape(1, -1, self.N)
+                        encodes_new = self.merge_ciphers(encodes_new)
+                        self.encode_values["NEW_{}_{}_{}_{}".format("C2S", logBsSlots, s, i)] = encodes_new
+
+                paramsDec = self.BsContext_map[str(logBsSlots)]["paramsDec"]
+                for s in range(paramsDec.level_budget):
+                    giant_step = paramsDec.giant_step
+                    baby_step = paramsDec.baby_step
+                    num_rotations = paramsDec.num_rotations
+                    if s == (paramsDec.level_budget-1) and paramsDec.layers_rem:
+                        giant_step = paramsDec.giant_step_rem
+                        baby_step = paramsDec.baby_step_rem
+                        num_rotations = paramsDec.num_rotations_rem
+
+                    for i in range(baby_step):
+                        G = giant_step * i
+                        encodes_new = []
+                        for j in range(giant_step):
+                            if (G + j) != num_rotations:
+                                name = "{}_{}_{}_{}".format("S2C", logBsSlots, s, G+j)
+                                encodes_new.append(encode_values_tmp[name])
+
+                        for j in range(len(encodes_new)):
+                            encodes_new[j].cv = encodes_new[j].cv.reshape(1, -1, self.N)
+                        encodes_new = self.merge_ciphers(encodes_new)
+                        self.encode_values["NEW_{}_{}_{}_{}".format("S2C", logBsSlots, s, i)] = encodes_new
+
+
 
         for i in range(9, int(logN)):
             for j in range(8, i):
@@ -811,7 +863,32 @@ class __FOR_SAVE_ONLY_Context:
             #             )
             #     BsContextMembers_dict[str(logBsSlots)] = BsContextMembers
 
+    def merge_ciphers(self, ciphers):
+        cur_limbs = ciphers[0].cur_limbs
+        slots = ciphers[0].slots
+        scaling_factor = ciphers[0].scaling_factor
+        noise_deg = ciphers[0].noise_deg
+        is_ext = ciphers[0].is_ext
 
+        cv = []
+
+        for cipher in ciphers:
+            assert cipher.cur_limbs == cur_limbs, f"Cipher limbs mismatch: {cipher.cur_limbs} != {cur_limbs}"
+            assert cipher.slots == slots, f"Cipher slots mismatch: {cipher.slots} != {slots}"
+            assert cipher.scaling_factor == scaling_factor, f"Cipher scaling factor mismatch: {cipher.scaling_factor} != {scaling_factor}"
+            assert cipher.noise_deg == noise_deg, f"Cipher noise degree mismatch: {cipher.noise_deg} != {noise_deg}"
+            assert cipher.is_ext == is_ext, f"Cipher is_ext mismatch: {cipher.is_ext} != {is_ext}"
+            cv.append(cipher.cv)
+        cv = np.concatenate(cv, axis=0)
+        print(cv.shape)
+        return ciphers[0].cipher_like(
+            cv,
+            cur_limbs=cur_limbs,
+            scaling_factor=scaling_factor,
+            noise_deg=noise_deg,
+            slots=slots,
+            is_ext=is_ext
+        )
 
     def compute_auto_map(self, k, N):
         def reverse_bits(num, num_bits):

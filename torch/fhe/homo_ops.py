@@ -10,27 +10,24 @@ from .dev_tools.decorator_factory import decorator_factory
 BASE_NUM_LEVELS_TO_DROP = 1  # todo: to be removed?
 
 # drop last elem is a inplace operation now
-def _drop_last_elements(ct, num_levels, cryptoContext, inplace=False):
+def _drop_last_elements(ct, num_levels, cryptoContext):
     assert num_levels <= ct.cur_limbs and num_levels >= 0, \
         f"Assertion failed: num_levels = {num_levels}, ct.cur_limbs = {ct.cur_limbs}. " \
         "num_levels should be between 0 and ct.cur_limbs (inclusive)."
-    if not inplace:
-        ct = ct.deep_copy()
-    ct.cur_limbs -= num_levels
-    return ct
+    return ct.cipher_like(ct.cv[:, :, :ct.cur_limbs-num_levels].clone(), cur_limbs=ct.cur_limbs - num_levels)
 
 @decorator_factory
-def drop_last_elements(ct, num_levels, cryptoContext, inplace=False):
-    return _drop_last_elements(ct, num_levels, cryptoContext, inplace)
+def drop_last_elements(ct, num_levels, cryptoContext):
+    return _drop_last_elements(ct, num_levels, cryptoContext)
 
 # note: AdjustLevelsInPlace in rns-leveledshe.cpp
 # mainly for "FIXEDMANUAL" case
 def _adjust_levels(ct1, ct2, cryptoContext):
     ct1, ct2 = ct1.shallow_copy(), ct2.shallow_copy()
     if ct1.cur_limbs > ct2.cur_limbs:
-        ct1 = _drop_last_elements(ct1, ct1.cur_limbs - ct2.cur_limbs, cryptoContext, inplace=True)
+        ct1 = _drop_last_elements(ct1, ct1.cur_limbs - ct2.cur_limbs, cryptoContext)
     elif ct1.cur_limbs < ct2.cur_limbs:
-        ct2 = _drop_last_elements(ct2, ct2.cur_limbs - ct1.cur_limbs, cryptoContext, inplace=True)
+        ct2 = _drop_last_elements(ct2, ct2.cur_limbs - ct1.cur_limbs, cryptoContext)
     return ct1, ct2
 
 
@@ -57,7 +54,6 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
                     cipher,
                     cipher.cur_limbs - target_limbs,
                     cryptoContext,
-                    inplace=True,
                 )
             cipher.scaling_factor = target_scaling_factor
             # so the output has noise_deg2, and the same cur_limb
@@ -73,7 +69,6 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
                     cipher,
                     cipher.cur_limbs - target_limbs - 1,
                     cryptoContext,
-                    inplace=True,
                 )
             cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
             cipher.scaling_factor = target_scaling_factor
@@ -96,7 +91,6 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
                         cipher,
                         cipher.cur_limbs - target_limbs - 1,
                         cryptoContext,
-                        inplace=True,
                     )
                 cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
                 cipher.scaling_factor = target_scaling_factor
@@ -107,7 +101,7 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
             scf2 = target_scaling_factor
             scf = cryptoContext.GetScalingFactorReal(cipher.cur_limbs)
             cipher = _eval_mult_core(cipher, scf2 / scf1 / scf, cryptoContext)
-            cipher = _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext, inplace=True)
+            cipher = _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext)
             cipher.scaling_factor = scf2
         else:
             print("noise_deg", cipher.noise_deg, target_noise_deg)
@@ -133,7 +127,6 @@ def _fixauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_fa
                     cipher,
                     cipher.cur_limbs - target_limbs,
                     cryptoContext,
-                    inplace=False,
                 )
         elif cipher.noise_deg == 1 and target_noise_deg == 1:
             cipher = _eval_mult_core(cipher, 1.0, cryptoContext)
@@ -142,7 +135,6 @@ def _fixauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_fa
                     cipher,
                     cipher.cur_limbs - target_limbs - 1,
                     cryptoContext,
-                    inplace=True,
                 )
             cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
         elif cipher.noise_deg == 2 and target_noise_deg == 1:
@@ -156,12 +148,11 @@ def _fixauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_fa
                         cipher,
                         cipher.cur_limbs - target_limbs - 1,
                         cryptoContext,
-                        inplace=True,
                     )
                 cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
         elif cipher.noise_deg == 1 and target_noise_deg == 2:
             cipher = _eval_mult_core(cipher, 1.0, cryptoContext)
-            cipher = _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext, inplace=True)
+            cipher = _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext)
         else:
             print("noise_deg", cipher.noise_deg, target_noise_deg)
             raise ValueError
@@ -171,7 +162,7 @@ def _fixmanual_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_
     assert cipher.noise_deg == 1 and target_noise_deg == 1, \
         f"Assertion failed: cipher.noise_deg = {cipher.noise_deg}, target_noise_deg = {target_noise_deg}. " \
         "Both cipher.noise_deg and target_noise_deg should be equal to 1."
-    return _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext, inplace=False)
+    return _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext)
 
 def _adjust_levels_and_depth(ct1, ct2, cryptoContext):
     if ct1.cur_limbs > ct2.cur_limbs:
@@ -344,47 +335,44 @@ def _eval_mult_core(in0, cnst, cryptoContext):
 
 
 def _cipher_add(in0, in1, cryptoContext):
-    cv = [F.cv_add(cv0, cv1, cryptoContext.moduliQ, in0.cur_limbs) for cv0, cv1 in zip(in0.cv, in1.cv)]
+    cv = F.cv_add(in0.cv, in1.cv, cryptoContext.moduliQ, in0.cur_limbs)
     return in0.cipher_like(cv)
 
 
 def _cipher_add_ext(in0, in1, cryptoContext):
-    cv = [
-        F.cv_add(
-            cv0,
-            cv1,
+    cv = F.cv_add(
+            in0.cv,
+            in1.cv,
             cryptoContext.QplusP_map[in0.cur_limbs],
             in0.cur_limbs + cryptoContext.K,
         )
-        for cv0, cv1 in zip(in0.cv, in1.cv)
-    ]
     return in0.cipher_like(cv)
 
 
 def _cipher_sub(in0, in1, cryptoContext):
-    cv = [F.cv_sub(cv0, cv1, cryptoContext.moduliQ, in0.cur_limbs) for cv0, cv1 in zip(in0.cv, in1.cv)]
+    cv = F.cv_sub(in0.cv, in1.cv, cryptoContext.moduliQ, in0.cur_limbs)
     return in0.cipher_like(cv)
 
 
 def _cipher_mul(in0, in1, cryptoContext):
     bx = F.cv_mul(
-        in0.cv[0],
-        in1.cv[0],
+        in0.cv0(),
+        in1.cv0(),
         cryptoContext.moduliQ,
         cryptoContext.q_mu,
         in0.cur_limbs,
     )
     ax = F.cv_add(
         F.cv_mul(
-            in0.cv[0],
-            in1.cv[1],
+            in0.cv0(),
+            in1.cv1(),
             cryptoContext.moduliQ,
             cryptoContext.q_mu,
             in0.cur_limbs,
         ),
         F.cv_mul(
-            in0.cv[1],
-            in1.cv[0],
+            in0.cv1(),
+            in1.cv0(),
             cryptoContext.moduliQ,
             cryptoContext.q_mu,
             in0.cur_limbs,
@@ -393,68 +381,68 @@ def _cipher_mul(in0, in1, cryptoContext):
         in0.cur_limbs,
     )
     axax = F.cv_mul(
-        in0.cv[1],
-        in1.cv[1],
+        in0.cv1(),
+        in1.cv1(),
         cryptoContext.moduliQ,
         cryptoContext.q_mu,
         in0.cur_limbs,
     )
     scFactor = cryptoContext.GetScalingFactorReal(in0.cur_limbs)
     return in0.cipher_like(
-        [bx, ax, axax],
+        torch.concat([bx, ax], dim=0),
         scaling_factor=in0.scaling_factor * scFactor,
         noise_deg=in0.noise_deg + in1.noise_deg,
-    )
+    ), axax
 
 
 def _cipher_square(in0, cryptoContext):
     bx = F.cv_mul(
-        in0.cv[0],
-        in0.cv[0],
+        in0.cv0(),
+        in0.cv0(),
         cryptoContext.moduliQ,
         cryptoContext.q_mu,
         in0.cur_limbs,
     )
     ax = F.cv_mul(
-        in0.cv[0],
-        in0.cv[1],
+        in0.cv0(),
+        in0.cv1(),
         cryptoContext.moduliQ,
         cryptoContext.q_mu,
         in0.cur_limbs,
     )
     ax = F.cv_add(ax, ax, cryptoContext.moduliQ, in0.cur_limbs)
     axax = F.cv_mul(
-        in0.cv[1],
-        in0.cv[1],
+        in0.cv1(),
+        in0.cv1(),
         cryptoContext.moduliQ,
         cryptoContext.q_mu,
         in0.cur_limbs,
     )
     scFactor = cryptoContext.GetScalingFactorReal(in0.cur_limbs)
     return in0.cipher_like(
-        [bx, ax, axax],
+        torch.concat([bx, ax], dim=0),
         scaling_factor=in0.scaling_factor * scFactor,
         noise_deg=in0.noise_deg + in0.noise_deg,
-    )
+    ), axax
 
 
 def _cipher_add_scalar(in0, scalar, cryptoContext):
     scalar_mod = F.gen_scalar_tensor(scalar, cryptoContext.moduliQ_scalar, in0.cur_limbs)
-    scalar_mod = scalar_mod.to(in0.cv[0].device)
-    cv = [
-        F.cv_add_scalar(in0.cv[0], scalar_mod, cryptoContext.moduliQ, in0.cur_limbs),
-        in0.cv[1],
-    ]
+    scalar_mod = scalar_mod.to(in0.cv.device)
+    cv = torch.concat([
+        F.cv_add_scalar(in0.cv0(), scalar_mod, cryptoContext.moduliQ, in0.cur_limbs),
+        in0.cv1(),
+    ], dim=0)
     return in0.cipher_like(cv)
 
 
 def _cipher_sub_scalar(in0, scalar, cryptoContext):
     scalar_mod = F.gen_scalar_tensor(scalar, cryptoContext.moduliQ_scalar, in0.cur_limbs)
-    scalar_mod = scalar_mod.to(in0.cv[0].device)
-    cv = [
-        F.cv_sub_scalar(in0.cv[0], scalar_mod, cryptoContext.moduliQ, in0.cur_limbs),
-        in0.cv[1],
-    ]
+    scalar_mod = scalar_mod.to(in0.cv.device)
+    cv = torch.concat([
+        F.cv_sub_scalar(in0.cv0(), scalar_mod, cryptoContext.moduliQ, in0.cur_limbs),
+        in0.cv1(),
+    ], dim=0)
     return in0.cipher_like(cv)
 
 
@@ -462,39 +450,33 @@ def _cipher_sub_scalar(in0, scalar, cryptoContext):
 # todo: if used for `homo_mul_scalar_double`, the scaling factor and noise_deg should be changed
 def _cipher_mul_scalar_double(in0, scalar, cryptoContext):
     scalar_mod = F.gen_scalar_tensor(scalar, cryptoContext.moduliQ_scalar, in0.cur_limbs)
-    scalar_mod = scalar_mod.to(in0.cv[0].device)
-    cv = [
-        F.cv_mul_scalar(
-            cv0,
+    scalar_mod = scalar_mod.to(in0.cv.device)
+    cv = F.cv_mul_scalar(
+        in0.cv,
             scalar_mod,
             cryptoContext.moduliQ,
             cryptoContext.q_mu,
             in0.cur_limbs,
         )
-        for cv0 in in0.cv
-    ]
     scFactor = cryptoContext.GetScalingFactorReal(in0.cur_limbs)
     return in0.cipher_like(cv, scaling_factor=in0.scaling_factor * scFactor, noise_deg=in0.noise_deg + 1)
 
 
 def _cipher_mul_scalar_int(in0, scalar, cryptoContext):
     scalar_mod = F.gen_scalar_tensor(scalar, cryptoContext.moduliQ_scalar, in0.cur_limbs)
-    scalar_mod = scalar_mod.to(in0.cv[0].device)
-    cv = [
-        F.cv_mul_scalar(
-            cv0,
+    scalar_mod = scalar_mod.to(in0.cv.device)
+    cv = F.cv_mul_scalar(
+            in0.cv,
             scalar_mod,
             cryptoContext.moduliQ,
             cryptoContext.q_mu,
             in0.cur_limbs,
         )
-        for cv0 in in0.cv
-    ]
     return in0.cipher_like(cv, scaling_factor=in0.scaling_factor, noise_deg=in0.noise_deg)
 
 
 def _cipher_neg(in0, cryptoContext):
-    cv = [F.cv_neg(cv0, cryptoContext.moduliQ, in0.cur_limbs) for cv0 in in0.cv]
+    cv = F.cv_neg(in0.cv, cryptoContext.moduliQ, in0.cur_limbs)
     return in0.cipher_like(cv, scaling_factor=in0.scaling_factor, noise_deg=in0.noise_deg)
 
 def _adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_factor, cryptoContext):
@@ -520,7 +502,7 @@ def adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_factor, cry
 def _cipher_automorphism(in0, index, cryptoContext):
     norm_index = cryptoContext.norm_rot_index(index)
     limbs = in0.cur_limbs if in0.is_ext == False else in0.cur_limbs + cryptoContext.K
-    cv = [F.cv_automorphism_transform(cv, limbs, norm_index, cryptoContext) for cv in in0.cv]
+    cv = F.cv_automorphism_transform(in0.cv, limbs, norm_index, cryptoContext)
     return in0.cipher_like(cv)
 
 # todo: input len of in0.cv could be 1
@@ -558,13 +540,7 @@ def _homo_rescale_internal(ct, levels, cryptoContext):
     if levels == 0:
         return ct.deep_copy()
 
-    def _rescale_n_times(cv, levels):
-        for l in range(levels):
-            cv = F.cv_drop_last_element_and_scale(cv, ct.cur_limbs, l, cryptoContext)
-        return cv
-
-    res_cv = [_rescale_n_times(_cv, levels) for _cv in ct.cv]
-
+    res_cv = F.cv_drop_last_element_and_scale(ct.cv, ct.cur_limbs, 0, cryptoContext)
     scFactor = ct.scaling_factor
     for l in range(levels):
         modReduceFactor = cryptoContext.GetModReduceFactor(
@@ -587,17 +563,16 @@ def force_rescale(ct, levels, cryptoContext):
 def homo_mul(in0, in1, cryptoContext):
     # note: AdjustForMultInPlace in rns-leveledshe.cpp
     in0, in1 = _adjust_for_mult(in0, in1, cryptoContext)
-    res = _cipher_mul(in0, in1, cryptoContext)
+    res, axax = _cipher_mul(in0, in1, cryptoContext)
     tmp = res.cipher_like(
         F.cv_keyswitch(
-            res.cv[2],
+            axax,
             res.cur_limbs,
             cryptoContext.mult_swk_bx,
             cryptoContext.mult_swk_ax,
             cryptoContext,
         )
     )
-    res.cv = res.cv[:2]
     return _cipher_add(res, tmp, cryptoContext)
 
 
@@ -605,17 +580,16 @@ def homo_mul(in0, in1, cryptoContext):
 def homo_square(in0, cryptoContext):
     if cryptoContext.rescaleTech != "FIXEDMANUAL" and in0.noise_deg != 1:
         in0 = _homo_rescale_internal(in0, 1, cryptoContext)
-    res = _cipher_square(in0, cryptoContext)
+    res, axax = _cipher_square(in0, cryptoContext)
     tmp = res.cipher_like(
         F.cv_keyswitch(
-            res.cv[2],
+            axax,
             res.cur_limbs,
             cryptoContext.mult_swk_bx,
             cryptoContext.mult_swk_ax,
             cryptoContext,
         )
     )
-    res.cv = res.cv[:2]
     return _cipher_add(res, tmp, cryptoContext)
 
 
@@ -656,51 +630,113 @@ def homo_rotate(in0, index, cryptoContext):
         return in0.deep_copy()
     norm_index = cryptoContext.norm_rot_index(index)
     swk = cryptoContext.get_rotation_key(norm_index)
-    res = in0.cipher_like(F.cv_keyswitch(in0.cv[1], in0.cur_limbs, swk[0], swk[1], cryptoContext))
 
-    res.cv[0] = F.cv_add(in0.cv[0], res.cv[0], cryptoContext.moduliQ, in0.cur_limbs)
-
+    res = in0.cipher_like(F.cv_keyswitch(in0.cv1(), in0.cur_limbs, swk[0], swk[1], cryptoContext))
+    res.cv[0:1] = F.cv_add(in0.cv0(), res.cv0(), cryptoContext.moduliQ, in0.cur_limbs)
     res = _cipher_automorphism(res, index, cryptoContext)
 
     return res
 
 
 @decorator_factory
-def eval_fast_rotate(digits, cipher, index, need_KS_add, need_moddown, cryptoContext):
-    if index == 0:
-        return cipher.deep_copy()
+def eval_fast_rotate(digits, index, cryptoContext):
+    assert not index == 0
+    result = hybrid_keyswitch._mult_rot_key_and_sum_ext(digits, index, cryptoContext)
+    result = _cipher_automorphism(result, index, cryptoContext)
+    return result
+
+
+@decorator_factory
+def eval_fast_rotate_and_add_new(digits, cipher, index, need_moddown, cryptoContext):
+    assert not index == 0
+    assert cipher.is_ext == False
+
+    result = digits
+    if need_moddown:
+        result = hybrid_keyswitch.moddown_from_ext(result, cryptoContext)
+        cipher_cv0 = cipher.cv0()
+    else:
+        cipher_cv0 = F.cv_mul_scalar(
+            cipher.cv0(),
+            cryptoContext.PModq.unsqueeze(0).unsqueeze(0),
+            cryptoContext.moduliQ,
+            cryptoContext.q_mu,
+            cipher.cur_limbs,
+        )  # PModUp
+
+    result.cv[0:1] = F.cv_add(
+        result.cv0(),
+        cipher_cv0,
+        cryptoContext.moduliQ,
+        cipher.cur_limbs,
+        inplace=True,
+    )
+
+    result = _cipher_automorphism(result, index, cryptoContext)
+
+    return result
+
+
+@decorator_factory
+def eval_fast_rotate_and_add_batch(cipher, indexes, need_moddown, cryptoContext):
+    assert cipher.is_ext == False
+
+    batched_rotated_cipher = hybrid_keyswitch.modup_to_ext_and_mult_rotkey_DL(
+        extract_cv(cipher, 1, cryptoContext), indexes, cryptoContext
+    )
+
+    results = {}
+    for i in range(len(indexes)):
+        index = indexes[i]
+        result = batched_rotated_cipher.cipher_like(batched_rotated_cipher.cv[i].unsqueeze(1))
+        if need_moddown:
+            result = hybrid_keyswitch.moddown_from_ext(result, cryptoContext)
+            cipher_cv0 = cipher.cv0()
+        else:
+            cipher_cv0 = F.cv_mul_scalar(
+            cipher.cv0(),
+            cryptoContext.PModq.unsqueeze(0).unsqueeze(0),
+            cryptoContext.moduliQ,
+            cryptoContext.q_mu,
+            cipher.cur_limbs,
+        )  # PModUp
+
+        result.cv[0:1] = F.cv_add(
+            result.cv0(),
+            cipher_cv0,
+            cryptoContext.moduliQ,
+            cipher.cur_limbs,
+            inplace=True,
+        )
+
+        result = _cipher_automorphism(result, index, cryptoContext)
+        results[index] = result
+    return results
+
+@decorator_factory
+def eval_fast_rotate_and_add(digits, cipher, index, need_moddown, cryptoContext):
+    assert not index == 0
+    assert cipher.is_ext == False
 
     result = hybrid_keyswitch._mult_rot_key_and_sum_ext(digits, index, cryptoContext)
 
-    if need_KS_add:
-        # if need_moddown ==False, we don't care cipher.is_ext
-        # if need_moddown ==True, cipher.is_ext should be False
-        assert not(need_moddown==True and cipher.is_ext==True), "contradict input"
-        if cipher.is_ext ==True:
-            result.cv[0] = F.cv_add(
-                result.cv[0],
-                cipher.cv[0],
-                cryptoContext.QplusP_map[cipher.cur_limbs],
-                cipher.cur_limbs + cryptoContext.K,
-            )
-        else:
-            if need_moddown:
-                result = hybrid_keyswitch.moddown_from_ext(result, cryptoContext)
-                cipher_cv0 = cipher.cv[0]
-            else:
-                cipher_cv0 = F.cv_mul_scalar(
-                    cipher.cv[0],
-                    cryptoContext.PModq,
+    if need_moddown:
+        result = hybrid_keyswitch.moddown_from_ext(result, cryptoContext)
+        cipher_cv0 = cipher.cv0()
+    else:
+        cipher_cv0 = F.cv_mul_scalar(
+            cipher.cv0(),
+            cryptoContext.PModq.unsqueeze(0).unsqueeze(0),
                     cryptoContext.moduliQ,
                     cryptoContext.q_mu,
                     cipher.cur_limbs,
                 )  # PModUp
 
             # post add after ks
-            # if need_moddown = False, operate sumMult.cv[0][:curr_limbs], and sumMult.cv[0][curr_limbs+1:] remain unchanged,
+    # if need_moddown = False, operate sumMult.cv0()[:curr_limbs], and sumMult.cv0()[curr_limbs+1:] remain unchanged,
             # so the `inplace` can't be removed trivially
-            result.cv[0] = F.cv_add(
-                result.cv[0],
+    result.cv[0:1] = F.cv_add(
+        result.cv0(),
                 cipher_cv0,
                 cryptoContext.moduliQ,
                 cipher.cur_limbs,
@@ -721,10 +757,10 @@ def homo_add_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
     # res0 = cipher.deep_copy()
     ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
     res0, res1 = _adjust_for_add_or_sub(cipher, ctmorphed, cryptoContext)
-    res0.cv = [
-        F.cv_add(res0.cv[0], res1.cv[0], cryptoContext.moduliQ, res0.cur_limbs),
-        res0.cv[1],
-    ]
+    res0.cv = torch.concat([
+        F.cv_add(res0.cv0(), res1.cv0(), cryptoContext.moduliQ, res0.cur_limbs),
+        res0.cv1(),
+    ], dim=0)
     # res0.cv[0] = F.cv_add(
     #     res0.cv[0], res1.cv[0], cryptoContext.moduliQ, res0.cur_limbs
     # )
@@ -739,9 +775,8 @@ def homo_mul_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
     #     in_ct, in_pt = plaintext, cipher
     # else:
     #     raise TypeError("Invalid parameters: one must be ciphertext and the other must be plaintext.")
-
-    assert len(cipher.cv) == 2, \
-    f"Assertion failed: len(cipher.cv) = {len(cipher.cv)}. Expected length of cipher.cv to be 2."
+    assert False, "deprecated function"
+    assert cipher.cv.shape[0] == 2
 
     if cipher.slots != plaintext.slots:
         warnings.warn(
@@ -770,10 +805,118 @@ def homo_mul_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
             )
         moduli = cryptoContext.QplusP_map[cipher.cur_limbs]
         mu = cryptoContext.QmuplusPmu_map[cipher.cur_limbs]
-        cv0 = F.cv_mul(cipher.cv[0], plaintext.cv[0], moduli, mu, cipher.cur_limbs + cryptoContext.K)
-        cv1 = F.cv_mul(cipher.cv[1], plaintext.cv[0], moduli, mu, cipher.cur_limbs + cryptoContext.K)
+        plaintext_cv = torch.concat([plaintext.cv, plaintext.cv], dim=0) #TODO remove this
+        cv = F.cv_mul(cipher.cv, plaintext_cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
         return cipher.cipher_like(
-            [cv0, cv1],
+            cv,
+            scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
+            noise_deg=cipher.noise_deg + plaintext.noise_deg,
+        )
+    else:
+        ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
+        res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
+        res0 = res0.deep_copy()
+        res1 = res1.deep_copy()
+
+        if res0.cv.shape[0] == 1:
+            res0.cv = torch.concat([res0.cv, res0.cv], dim=0)
+        elif res1.cv.shape[0] == 1:
+            res1.cv = torch.concat([res1.cv, res1.cv], dim=0)
+
+        moduli = cryptoContext.moduliQ
+        mu = cryptoContext.q_mu
+        cv = F.cv_mul(res0.cv, res1.cv, moduli, mu, res0.cur_limbs)
+
+        return res0.cipher_like(
+            cv,
+            scaling_factor=res0.scaling_factor * res1.scaling_factor,
+            noise_deg=res0.noise_deg + res1.noise_deg,
+        )
+
+
+@decorator_factory
+def homo_mul_pt_broadcast(cipher: Cipher, plaintext: Plaintext, cryptoContext):
+    assert cipher.cv.shape[0] == 2
+
+    if cipher.slots != plaintext.slots:
+        warnings.warn(
+            f"slots unequal! cipher.slots = {cipher.slots}, plaintext.slots = {plaintext.slots}",
+            Warning,
+        )
+    if cipher.cur_limbs != plaintext.cur_limbs:
+        warnings.warn(
+            f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function",
+            Warning,
+        )
+
+    if cipher.is_ext:
+        if (
+            cipher.cur_limbs != plaintext.cur_limbs
+            or cipher.noise_deg != plaintext.noise_deg
+            or cipher.scaling_factor != plaintext.scaling_factor
+            or cipher.is_ext != plaintext.is_ext
+        ):
+            raise ValueError(
+                f"Unequal values! Cipher and plaintext have mismatched properties:\n"
+                f"  cipher.cur_limbs = {cipher.cur_limbs}, plaintext.cur_limbs = {plaintext.cur_limbs}\n"
+                f"  cipher.noise_deg = {cipher.noise_deg}, plaintext.noise_deg = {plaintext.noise_deg}\n"
+                f"  cipher.scaling_factor = {cipher.scaling_factor}, plaintext.scaling_factor = {plaintext.scaling_factor}\n"
+                f"  cipher.is_ext = {cipher.is_ext}, plaintext.is_ext = {plaintext.is_ext}"
+            )
+        moduli = cryptoContext.QplusP_map[cipher.cur_limbs]
+        mu = cryptoContext.QmuplusPmu_map[cipher.cur_limbs]
+        cv = F.cv_mul_pt_broadcast(cipher.cv, plaintext.cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
+        return cipher.cipher_like(
+            cv,
+            scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
+            noise_deg=cipher.noise_deg + plaintext.noise_deg,
+        )
+    else:
+        ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
+        res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
+        moduli = cryptoContext.moduliQ
+        mu = cryptoContext.q_mu
+        cv = F.cv_mul_pt_broadcast(res0.cv, res1.cv, moduli, mu, res0.cur_limbs)
+        return res0.cipher_like(
+            cv,
+            scaling_factor=res0.scaling_factor * res1.scaling_factor,
+            noise_deg=res0.noise_deg + res1.noise_deg,
+        )
+
+@decorator_factory
+def homo_mul_pt_pairwise(cipher: Cipher, plaintext: Plaintext, cryptoContext):
+    assert cipher.cv.shape[0] == 2
+
+    if cipher.slots != plaintext.slots:
+        warnings.warn(
+            f"slots unequal! cipher.slots = {cipher.slots}, plaintext.slots = {plaintext.slots}",
+            Warning,
+        )
+    if cipher.cur_limbs != plaintext.cur_limbs:
+        warnings.warn(
+            f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function",
+            Warning,
+        )
+
+    if cipher.is_ext:
+        if (
+            cipher.cur_limbs != plaintext.cur_limbs
+            or cipher.noise_deg != plaintext.noise_deg
+            or cipher.scaling_factor != plaintext.scaling_factor
+            or cipher.is_ext != plaintext.is_ext
+        ):
+            raise ValueError(
+                f"Unequal values! Cipher and plaintext have mismatched properties:\n"
+                f"  cipher.cur_limbs = {cipher.cur_limbs}, plaintext.cur_limbs = {plaintext.cur_limbs}\n"
+                f"  cipher.noise_deg = {cipher.noise_deg}, plaintext.noise_deg = {plaintext.noise_deg}\n"
+                f"  cipher.scaling_factor = {cipher.scaling_factor}, plaintext.scaling_factor = {plaintext.scaling_factor}\n"
+                f"  cipher.is_ext = {cipher.is_ext}, plaintext.is_ext = {plaintext.is_ext}"
+            )
+        moduli = cryptoContext.QplusP_map[cipher.cur_limbs]
+        mu = cryptoContext.QmuplusPmu_map[cipher.cur_limbs]
+        cv = F.cv_mul_pt_pairwise(cipher.cv, plaintext.cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
+        return cipher.cipher_like(
+            cv,
             scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
             noise_deg=cipher.noise_deg + plaintext.noise_deg,
         )
@@ -783,11 +926,9 @@ def homo_mul_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
 
         moduli = cryptoContext.moduliQ
         mu = cryptoContext.q_mu
-        cv0 = F.cv_mul(res0.cv[0], res1.cv[0], moduli, mu, res0.cur_limbs)
-        cv1 = F.cv_mul(res0.cv[1], res1.cv[0], moduli, mu, res0.cur_limbs)
-
+        cv = F.cv_mul_pt_pairwise(res0.cv, res1.cv, moduli, mu, res0.cur_limbs)
         return res0.cipher_like(
-            [cv0, cv1],
+            cv,
             scaling_factor=res0.scaling_factor * res1.scaling_factor,
             noise_deg=res0.noise_deg + res1.noise_deg,
         )
@@ -798,11 +939,11 @@ def extract_cv(cipher: Cipher, index, cryptoContext, append_zeros=False):
     assert index == 0 or index == 1, "index must be 0 or 1"
     if append_zeros:
         if index == 0:
-            return cipher.cipher_like([cipher.cv[0], torch.zeros_like(cipher.cv[0])])
+            return cipher.cipher_like(torch.concat([cipher.cv0(), torch.zeros_like(cipher.cv0())], dim=0))
         else:
-            return cipher.cipher_like([torch.zeros_like(cipher.cv[1]), cipher.cv[1]])
+            return cipher.cipher_like(torch.concat([torch.zeros_like(cipher.cv1()), cipher.cv1()], dim=0))
     else:
-        return cipher.cipher_like([cipher.cv[index]])
+        return cipher.cipher_like(cipher.cv[index:index+1])
 
 
 import numpy as np
@@ -983,81 +1124,102 @@ def slot_resize(x, slots, cryptoContext):
 
 
 ################## FUSED OPS ##################
+@decorator_factory################## FUSED OPS ##################
+def pairwise_mac(cipher, plaintext, number_ciphers, cryptoContext):
+    # assert cipher.cv.shape[1] == plaintext.cv.shape[1]
+    # print("cipher size", cipher.cv.shape, "plaintext size", plaintext.cv.shape)
+    res = torch.batched_pairwise_mac(
+        cipher.cv,
+        plaintext.cv,
+        cryptoContext.QplusP_map[cipher.cur_limbs],
+        cryptoContext.QbarretRatioplusPbarretRatio_map[cipher.cur_limbs],
+        cryptoContext.QbarretKplusPbarretK_map[cipher.cur_limbs],
+        1,
+        number_ciphers,
+        cipher.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
+        cryptoContext.N
+    )
+    return cipher.cipher_like(
+        res,
+        scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
+        noise_deg=cipher.noise_deg + plaintext.noise_deg,
+    )
+
 @decorator_factory
-def fused_pairwise_mac(ctxs, ptxs, cryptoContext):
-    """
-    Fused operation for pmul and sum
-    """
-    if len(ctxs) != 9 or len(ptxs) != 9:
-        raise ValueError("The length of ctxs and ptxs must be 9, but got {} and {}".format(len(ctxs), len(ptxs)))
-
-    ctx_axs, ctx_bxs, ptx_bxs = [], [], []
-
-    assert ctxs[0].is_ext == False or ctxs[0].cv[0].shape[0] == ctxs[0].cur_limbs + cryptoContext.K, f"Assertion failed: ctxs[0].is_ext = {ctxs[0].is_ext}, " \
-    f"ctxs[0].cv[0].shape[0] = {ctxs[0].cv[0].shape[0]}, " \
-    f"ctxs[0].cur_limbs = {ctxs[0].cur_limbs}, cryptoContext.K = {cryptoContext.K}. " \
-    "Either ctxs[0].is_ext should be False, or ctxs[0].cv[0].shape[0] should equal ctxs[0].cur_limbs + cryptoContext.K."
-
-    for idx in range(len(ctxs)):
-        if ctxs[idx].cur_limbs != ctxs[0].cur_limbs:
-            raise ValueError(f"ctxs[{idx}].cur_limbs != ctxs[0].cur_limbs")
-        if ctxs[idx].slots != ctxs[0].slots:
-            raise ValueError(f"ctxs[{idx}].slots != ptxs[0].slots")
-        if ctxs[idx].noise_deg != ctxs[0].noise_deg:
-            raise ValueError(f"ctxs[{idx}].noise_deg != ctxs[0].noise_deg")
-        if ctxs[idx].is_ext != ctxs[0].is_ext:
-            raise ValueError(f"ctxs[{idx}].is_ext != ctxs[0].is_ext")
-
-        if ptxs[idx].cur_limbs != ctxs[0].cur_limbs:
-            raise ValueError(f"ptxs[{idx}].cur_limbs != ctxs[0].cur_limbs")
-        if ptxs[idx].slots != ctxs[0].slots:
-            raise ValueError(f"ptxs[{idx}].slots != ctxs[0].slots")
-        if ptxs[idx].noise_deg != ctxs[0].noise_deg:
-            raise ValueError(f"ptxs[{idx}].noise_deg != ctxs[0].noise_deg")
-        if ptxs[idx].is_ext != ctxs[0].is_ext:
-            raise ValueError(f"ptxs[{idx}].is_ext={ptxs[idx].is_ext} != ctxs[0].is_ext={ctxs[0].is_ext}")
-
-        ctx_bxs.append(ctxs[idx].cv[0])
-        ctx_axs.append(ctxs[idx].cv[1])
-        ptx_bxs.append(ptxs[idx].cv[0])
-
-    res = F.cipher_fused_pairwise_mac(
-        ctx_bxs,
-        ctx_axs,
-        ptx_bxs,
-        cryptoContext.QplusP_map[ctxs[0].cur_limbs],
-        cryptoContext.QmuplusPmu_map[ctxs[0].cur_limbs],
-        len(ctx_bxs),
-        ctxs[0].cur_limbs + (cryptoContext.K if ctxs[0].is_ext else 0),
+def batched_pairwise_mac(cipher, plaintext, number_batches, number_ciphers, cryptoContext):
+    # assert cipher.cv.shape[1] == plaintext.cv.shape[1]
+    # print("cipher size", cipher.cv.shape, "plaintext size", plaintext.cv.shape)
+    res = torch.batched_pairwise_mac(
+        cipher.cv,
+        plaintext.cv,
+        cryptoContext.QplusP_map[cipher.cur_limbs],
+        cryptoContext.QbarretRatioplusPbarretRatio_map[cipher.cur_limbs],
+        cryptoContext.QbarretKplusPbarretK_map[cipher.cur_limbs],
+        number_batches,
+        number_ciphers,
+        cipher.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
         cryptoContext.N,
     )
-    return ctxs[0].cipher_like(
-        [res[0], res[1]],
-        scaling_factor=ctxs[0].scaling_factor * ptxs[0].scaling_factor,
-        noise_deg=ctxs[0].noise_deg + ptxs[0].noise_deg,
+    return cipher.cipher_like(
+        res,
+        scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
+        noise_deg=cipher.noise_deg + plaintext.noise_deg,
+    )
+@decorator_factory
+def homo_cpmul_broadcast_pt(cipher, plaintext, number_ciphers, cryptoContext):
+    res = torch.cpmul_broadcast_pt(
+        cipher.cv,
+        plaintext.cv,
+        cryptoContext.QplusP_map[cipher.cur_limbs],
+        cryptoContext.QmuplusPmu_map[cipher.cur_limbs],
+        number_ciphers,
+        cipher.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
+        cryptoContext.N
+    )
+    return cipher.cipher_like(
+        res,
+        scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
+        noise_deg=cipher.noise_deg + plaintext.noise_deg,
+    )
+@decorator_factory
+def homo_cpmul_broadcast_cipher(cipher, plaintext, number_ciphers, cryptoContext):
+    res = torch.cpmul_broadcast_cipher(
+        cipher.cv,
+        plaintext.cv,
+        cryptoContext.QplusP_map[cipher.cur_limbs],
+        cryptoContext.QmuplusPmu_map[cipher.cur_limbs],
+        number_ciphers,
+        cipher.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
+        cryptoContext.N
+    )
+    return cipher.cipher_like(
+        res,
+        scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
+        noise_deg=cipher.noise_deg + plaintext.noise_deg,
     )
 
-def fused_broadcast_mac(ctx, ptxs, cryptoContext):
-    """
-    Fused operation for pmul and sum
-    """
-    if not (len(ptxs) == 16 or  len(ptxs) == 32 or len(ptxs) == 64):
-        raise ValueError("The length of ptxs must be 16, 32 or 64, but got {}".format(len(ptxs)))
+def merge_ciphers(ciphers):
+    cur_limbs = ciphers[0].cur_limbs
+    slots = ciphers[0].slots
+    scaling_factor = ciphers[0].scaling_factor
+    noise_deg = ciphers[0].noise_deg
+    is_ext = ciphers[0].is_ext
 
-    ptx_bxs = []
+    cv = []
 
-    for idx in range(len(ptxs)):
-        if ptxs[idx].cur_limbs != ctx.cur_limbs:
-            raise ValueError(f"ptxs[{idx}].cur_limbs != ctx.cur_limbs")
-        if ptxs[idx].slots != ctx.slots:
-            raise ValueError(f"ptxs[{idx}].slots != ptxs[0].slots")
-        if ptxs[idx].noise_deg != ctx.noise_deg:
-            raise ValueError(f"ptxs[{idx}].noise_deg != ctx.noise_deg")
-        if ptxs[idx].scaling_factor != ctx.scaling_factor:
-            raise ValueError(f"ptxs[{idx}].scaling_factor != ctx.scaling_factor")
-        if ptxs[idx].is_ext != ctx.is_ext:
-            raise ValueError(f"ptxs[{idx}].is_ext != ctx.is_ext")
-        ptx_bxs.append(ptxs[idx].cv[0])
-
-    res = F.cipher_fused_broadcast_mac(ctx.cv[0], ctx.cv[1], ptx_bxs, cryptoContext.moduliQ, cryptoContext.q_mu, len(ptx_bxs), ctx.cur_limbs, cryptoContext.N)
-    return ctx.cipher_like([res[0], res[1]], scaling_factor=ctx.scaling_factor * ptxs[0].scaling_factor, noise_deg=ctx.noise_deg + ptxs[0].noise_deg)
+    for cipher in ciphers:
+        assert cipher.cur_limbs == cur_limbs, f"Cipher limbs mismatch: {cipher.cur_limbs} != {cur_limbs}"
+        assert cipher.slots == slots, f"Cipher slots mismatch: {cipher.slots} != {slots}"
+        assert cipher.scaling_factor == scaling_factor, f"Cipher scaling factor mismatch: {cipher.scaling_factor} != {scaling_factor}"
+        assert cipher.noise_deg == noise_deg, f"Cipher noise degree mismatch: {cipher.noise_deg} != {noise_deg}"
+        assert cipher.is_ext == is_ext, f"Cipher is_ext mismatch: {cipher.is_ext} != {is_ext}"
+        cv.append(cipher.cv)
+    cv = torch.concat(cv, dim=1)
+    return ciphers[0].cipher_like(
+        cv,
+        cur_limbs=cur_limbs,
+        scaling_factor=scaling_factor,
+        noise_deg=noise_deg,
+        slots=slots,
+        is_ext=is_ext
+    )

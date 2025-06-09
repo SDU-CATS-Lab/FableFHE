@@ -55,8 +55,8 @@ class OpenFHEContext:
         ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, level, None, slots)
         ptx.Encode()
         data = ptx.GetVectorOfData()
-        mv = [torch.tensor(data, device=device, dtype=torch.uint64)] #fixme: shall we set device = "cuda" directly?
-        gpufhe_cipher = Plaintext(mv, mv[0].shape[0], ptx.GetScalingFactor(), ptx.GetNoiseScaleDeg(), ptx.GetSlots(), False)
+        mv = torch.tensor(data, device=device, dtype=torch.uint64).unsqueeze(0).unsqueeze(0)
+        gpufhe_cipher = Plaintext(mv, mv.shape[2], ptx.GetScalingFactor(), ptx.GetNoiseScaleDeg(), ptx.GetSlots(), False)
         if self.config.PTX_TWIN:
             gpufhe_cipher.ptx_twin = np.array(x + [0] * (slots - len(x)))
         return gpufhe_cipher
@@ -65,8 +65,8 @@ class OpenFHEContext:
         ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, level, None, slots)
         cipher = self.cc.Encrypt(self.publicKey, ptx)
         data = cipher.GetVectorOfData()
-        cv = [torch.tensor(elem, device=device, dtype=torch.uint64) for elem in data]
-        gpufhe_cipher = Cipher.Cipher(cv, cv[0].shape[0], cipher.GetScalingFactor(), cipher.GetNoiseScaleDeg(), cipher.GetSlots(), is_ext=False)
+        cv = torch.tensor(data, device=device, dtype=torch.uint64).unsqueeze(1)
+        gpufhe_cipher = Cipher.Cipher(cv, cv.shape[2], cipher.GetScalingFactor(), cipher.GetNoiseScaleDeg(), cipher.GetSlots(), is_ext=False)
         if self.config.PTX_TWIN:
             if isinstance(x, np.ndarray):
                 padded = np.concatenate([x, np.zeros(slots - len(x))])
@@ -80,8 +80,9 @@ class OpenFHEContext:
             return gpufhe_cipher
 
     def decrypt(self, x):
-        assert len(x.cv) == 2, \
-    f"Assertion failed: len(x.cv) = {len(x.cv)}. Expected length of x.cv to be 2."
+        assert x.cv.shape[1] == 1, "Can only decrypt 1 ciphertext at a time"
+        assert x.cv.shape[0] == 2, \
+    f"Assertion failed: len(x.cv) = {x.cv.shape}. Expected length of x.cv to be 2."
         ptx = self.cc.MakeCKKSPackedPlaintext([0.0])
         cipher = self.cc.Encrypt(self.publicKey, ptx)
         cipher.SetNoiseScaleDeg(x.noise_deg)
@@ -89,12 +90,12 @@ class OpenFHEContext:
         cipher.SetScalingFactor(x.scaling_factor)
         cipher.SetSlots(x.slots)
 
-        data = [cv.tolist() for cv in x.cv]
+        data = x.cv[:, 0].tolist()
         cipher.SetVectorOfData(data, x.cur_limbs)
         ptx = self.cc.Decrypt(cipher, self.secretKey)
 
         return torch.tensor(
-            ptx.GetRealPackedValue(), device=x.cv[0].device, dtype=torch.float64
+            ptx.GetRealPackedValue(), device=x.cv.device, dtype=torch.float64
         )
 
 

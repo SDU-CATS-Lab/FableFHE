@@ -73,6 +73,12 @@ def cv_mul_scalar(x, scalar, modulus, barret_mu, cur_limbs, inplace=False):
     else:
         return torch.mul_scalar_mod(x, scalar, modulus, barret_mu, cur_limbs=cur_limbs)
 
+def cv_mul_pt_broadcast(x, y, modulus, barret_mu, cur_limbs):
+    return torch.mul_pt_broadcast(x, y, modulus, barret_mu, cur_limbs=cur_limbs)
+
+def cv_mul_pt_pairwise(x, y, modulus, barret_mu, cur_limbs):
+    return torch.mul_pt_pairwise(x, y, modulus, barret_mu, cur_limbs=cur_limbs)
+
 
 def cv_modup(
     x: Tensor,
@@ -80,6 +86,7 @@ def cv_modup(
     context: Context,
 ) -> Tensor:
     beta = (curr_limbs + context.alpha - 1) // context.alpha
+    assert len(x.shape) == 4, f"Assertion failed: x.shape = {x.shape}"
     return torch.modup(
         x,
         curr_limbs=curr_limbs,
@@ -97,7 +104,7 @@ def cv_modup(
         power_of_roots=context.power_of_roots,
         inverse_power_of_roots_div_two=context.inverse_power_of_roots_div_two,
         inverse_scaled_power_of_roots_div_two=context.inverse_scaled_power_of_roots_div_two,
-    ).reshape(-1, context.N)
+    )
 
 
 
@@ -125,7 +132,7 @@ def cv_moddown(
         power_of_roots=context.power_of_roots,
         inverse_power_of_roots_div_two=context.inverse_power_of_roots_div_two,
         inverse_scaled_power_of_roots_div_two=context.inverse_scaled_power_of_roots_div_two,
-    ).reshape(-1, context.N)
+    )
 
 
 # def NTT(
@@ -207,9 +214,7 @@ def cv_innerproduct(
     swk_ax: Tensor,
     context: Context
 ) -> Tensor:
-    x.reshape(-1)
     res = torch.innerproduct(
-        context.inner_out,
         x,
         bx=swk_bx,
         ax=swk_ax,
@@ -222,7 +227,27 @@ def cv_innerproduct(
         barret_k=context.barret_k,
         workspace=context.inner_workspace,
     )
-    return res.reshape(2, -1, context.N) #todo: check return type is tensor or list?
+    return res
+
+def cv_innerproduct_broadcast_cipher(
+    x,
+    curr_limbs,
+    swk,
+    context
+):
+    res = torch.innerproduct_broadcast_cipher(
+        x,
+        swk=swk,
+        curr_limbs=curr_limbs,
+        alpha= context.alpha,
+        L=context.L,
+        N=context.N,
+        primes=context.primes,
+        barret_ratio=context.barret_ratio,
+        barret_k=context.barret_k,
+        workspace=context.inner_workspace,
+    )
+    return res
 
 
 def cv_keyswitch(
@@ -232,73 +257,43 @@ def cv_keyswitch(
     swk_ax: Tensor,
     context: Context,
 ) -> list:
+    assert input.shape[0] == 1, f"Assertion failed: input.shape[0] = {input.shape[0]}. Expected 1."
     modup_res = cv_modup(
         input,
         curr_limbs=cur_limbs,
         context=context
     )
     inner_product = cv_innerproduct(
-        modup_res.reshape(-1),
+        modup_res,
         cur_limbs,
         swk_bx,
         swk_ax,
         context
     )
-
-
-    moddown_bx = cv_moddown(
-        inner_product[0],
+    moddown_res = cv_moddown(
+        inner_product,
         curr_limbs=cur_limbs,
         context=context
     )
 
-    moddown_ax = cv_moddown(
-        inner_product[1],
-        curr_limbs=cur_limbs,
-        context=context
-    )
-
-    return [moddown_bx, moddown_ax]
+    return moddown_res
 
 
 def cv_drop_last_element_and_scale(
     input: Tensor,
     cur_limbs: int,
     l: int,
-    context: Context,
-    inplace: bool = False,
+    context: Context
 ) -> Tensor:
-    if inplace:
-        rescale = torch.drop_last_element_and_scale_(
-            context.rescale_out,
+    return torch.drop_last_element_and_scale(
             input,
             curr_limbs=cur_limbs,
             l=l,
             L=context.L,
             N=context.N,
+            old_prime=context.primes_list[cur_limbs - 1],
             primes=context.primes,
-            barret_ratio=context.barret_ratio,
-            barret_k=context.barret_k,
-            power_of_roots_shoup=context.power_of_roots_shoup,
-            power_of_roots=context.power_of_roots,
-            inverse_power_of_roots_div_two=context.inverse_power_of_roots_div_two,
-            inverse_scaled_power_of_roots_div_two=context.inverse_scaled_power_of_roots_div_two,
-            qlql_inv_mod_ql_div_ql_mod_q=context.qlql_inv_mod_ql_div_ql_mod_q,
-            qlql_inv_mod_ql_div_ql_mod_q_shoup=context.qlql_inv_mod_ql_div_ql_mod_q_shoup,
-            q_inv_mod_q=context.q_inv_mod_q,
-            q_inv_mod_q_shoup=context.q_inv_mod_q_shoup,
-        )
-    else:
-        rescale = torch.drop_last_element_and_scale(
-            context.rescale_out,
-            input,
-            curr_limbs=cur_limbs,
-            l=l,
-            L=context.L,
-            N=context.N,
-            primes=context.primes,
-            barret_ratio=context.barret_ratio,
-            barret_k=context.barret_k,
+            switch_modulus_map=context.switch_modulus_map,
             power_of_roots_shoup=context.power_of_roots_shoup,
             power_of_roots=context.power_of_roots,
             inverse_power_of_roots_div_two=context.inverse_power_of_roots_div_two,
@@ -309,7 +304,6 @@ def cv_drop_last_element_and_scale(
             q_inv_mod_q_shoup=context.q_inv_mod_q_shoup,
         )
 
-    return rescale.reshape(-1, context.N)
 
 
 # def cv_rescale( #todo: deprecated, to be removed, as well as inner functions
@@ -390,21 +384,6 @@ def cv_mul_by_monomial(
         power_of_roots=context.power_of_roots,
     )
 
-def cipher_fused_pairwise_mac(
-    ctx_bxs, ctx_axs, ptx_bxs, primes, barret_mu, len_ctxs, cur_limb, N
-):
-    res = torch.fused_pairwise_mac(
-        ctx_bxs,
-        ctx_axs,
-        ptx_bxs,
-        primes,
-        barret_mu,
-        len_ctxs,
-        cur_limb,
-        N
-    )
-    
-    return res[0].reshape(-1, N), res[1].reshape(-1, N)
 
 
 

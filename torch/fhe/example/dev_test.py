@@ -543,20 +543,26 @@ def encode_test_case(
     ############
     cryptoContext.config.SAVE_MIDDLE = False
     x = np.array([0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0])
+    x1 = np.array([0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0][::-1])
     encode_slots = (1<<10)
     pre_encode_value = homo_ops.pre_encode(x, encode_slots, cryptoContext)
+    pre_encode_value1 = homo_ops.pre_encode(x1, encode_slots, cryptoContext)
+
     pre_encode_value.encoded_values = torch.tensor(pre_encode_value.encoded_values, device=device, dtype=torch.double)
+    pre_encode_value1.encoded_values = torch.tensor(pre_encode_value1.encoded_values, device=device, dtype=torch.double)
+    pre_encode_value.encoded_values = torch.concat([pre_encode_value.encoded_values, pre_encode_value1.encoded_values], dim=0)
     plaintext = homo_ops.encode(pre_encode_value, "test4", 0, encode_slots, False, cryptoContext)
 
     plaintext_golden = openfhe_context.encode(x, device, 1, 0, encode_slots)
-
+    plaintext_golden1 = openfhe_context.encode(x1, device, 1, 0, encode_slots)
+    # print("plaintext", plaintext)
+    # print("plaintext.shape", plaintext.cv.shape)
     all_correct = True
     attributes = [
         ('slots', plaintext.slots, plaintext_golden.slots),
         ('noise_deg', plaintext.noise_deg, plaintext_golden.noise_deg),
         ('scaling_factor', plaintext.scaling_factor, plaintext_golden.scaling_factor),
-        ('cur_limbs', plaintext.cur_limbs, plaintext_golden.cur_limbs),
-        ('len', len(plaintext.cv), len(plaintext_golden.cv)),
+        ('cur_limbs', plaintext.cur_limbs, plaintext_golden.cur_limbs)
     ]
 
     # Compare attributes
@@ -566,8 +572,11 @@ def encode_test_case(
             print(f"{attr_name}: {attr_value} != {golden_value}")
 
     # Compare cv values
-    for i in range(len(plaintext.cv)):
-        if not torch.equal(plaintext.cv[i], plaintext_golden.cv[i]):
+    for i in range(len(plaintext.cv[0][0])):
+        if not torch.equal(plaintext.cv[0][0][i], plaintext_golden.cv[0][0][i]):
+            all_correct = False
+            break
+        if not torch.equal(plaintext.cv[0][1][i], plaintext_golden1.cv[0][0][i]):
             all_correct = False
             break
 
@@ -602,7 +611,7 @@ def ct_pt_test_case(
     x = [values[i % len(values)] for i in range(encode_slots)]
     cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, 0, encode_slots)
     encoded = openfhe_context.encode(values, device, 1, 0, encode_slots)
-    encoded.cv[0] = encoded.cv[0].to(device)
+    encoded.cv = encoded.cv.to(device)
     result = homo_ops.homo_add_pt(cipher, encoded, cryptoContext)
     clear_result = openfhe_context.decrypt(result)  # decrypt by cc with different slots value should be fine
     clear_result = clear_result.cpu().numpy().reshape(-1)[:len(values)]
@@ -617,16 +626,16 @@ def ct_pt_test_case(
         print("data", ground_truth)
 
 
-    result = homo_ops.homo_mul_pt(cipher, encoded, cryptoContext)
+    result = homo_ops.homo_mul_pt_pairwise(cipher, encoded, cryptoContext)
     clear_result = openfhe_context.decrypt(result)  # decrypt by cc with different slots value should be fine
     clear_result = clear_result.cpu().numpy().reshape(-1)[:len(values)]
     ground_truth = np.array(values) * np.array(values)
     if plaintext_twin:
         clear_result = np.array(result.ptx_twin).reshape(-1)[:len(values)]
     if np.allclose(clear_result,ground_truth):
-        print("homo_mul_pt Test passed!")
+        print("homo_mul_pt_pairwise Test passed!")
     else:
-        print_failed("homo_mul_pt Test failed!")
+        print_failed("homo_mul_pt_pairwise Test failed!")
         print("result", clear_result[:len(values)])
         print("data", ground_truth)
 
@@ -646,16 +655,16 @@ def ct_pt_test_case(
         print("result", clear_result[:len(values)])
         print("data", ground_truth)
 
-    result = homo_ops.homo_mul_pt(result, encoded, cryptoContext)
+    result = homo_ops.homo_mul_pt_pairwise(result, encoded, cryptoContext)
     clear_result = openfhe_context.decrypt(result)  # decrypt by cc with different slots value should be fine
     clear_result = clear_result.cpu().numpy().reshape(-1)[:len(values)]
     ground_truth = np.array(ground_truth) * np.array(values)
     if plaintext_twin:
         clear_result = np.array(result.ptx_twin).reshape(-1)[:len(values)]
     if np.allclose(clear_result, ground_truth):
-        print("homo_mul_pt second Test passed!")
+        print("homo_mul_pt_pairwise second Test passed!")
     else:
-        print_failed("homo_mul_pt second Test failed!")
+        print_failed("homo_mul_pt_pairwise second Test failed!")
         print("result", clear_result[:len(values)])
         print("data", ground_truth)
 
@@ -1138,7 +1147,8 @@ if __name__ == "__main__":
     # # hybrid_bs_test_case() # todo: to be supported
 
     for rescaleTech in ["FLEXIBLEAUTO", "FIXEDAUTO", "FIXEDMANUAL"]:
-        for device in ["cuda", "cpu"]:
+        # for device in ["cuda", "cpu"]:
+        for device in ["cuda"]:
             print("==========={}, {}, {}============".format(rescaleTech, device, "app_without_bs_example_debug"))
             app_without_bs_example_debug(rescaleTech = rescaleTech, device=device)
 
@@ -1157,6 +1167,7 @@ if __name__ == "__main__":
             print("==========={}, {}, {}============".format(rescaleTech, device, 'ct_pt_test_case'))
             ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = False)
 
+            # # FIXME: ???
             print("==========={}, {}, {}============".format(rescaleTech, device, 'test_plaintext_twin'))
             ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = True)
 

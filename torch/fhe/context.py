@@ -34,7 +34,6 @@ def parse_content_map(gpufhe_content_map, device, config):
     rescaleTech = get_item("rescaleTech", gpufhe_content_map)
     dcrtBits = get_item("dcrtBits", gpufhe_content_map)
     max_num_moduli = get_item("max_num_moduli", gpufhe_content_map)
-    p = get_item("p", gpufhe_content_map)
     secretKeyDist = get_item("secretKeyDist", gpufhe_content_map)
     sigma = get_item("sigma", gpufhe_content_map)
     False,
@@ -42,11 +41,6 @@ def parse_content_map(gpufhe_content_map, device, config):
     primes = get_item("primes", gpufhe_content_map)
     barret_k = get_item("barret_k", gpufhe_content_map)
     barret_ratio = get_item("barret_ratio", gpufhe_content_map)
-    dmoduliQ = get_item("dmoduliQ", gpufhe_content_map)
-    pHatInvModp = get_item("pHatInvModp", gpufhe_content_map)
-    pHatModp = get_item("pHatModp", gpufhe_content_map)
-    pHatModq = get_item("pHatModq", gpufhe_content_map)
-    p_mu = get_item("p_mu", gpufhe_content_map)
     q_mu = get_item("q_mu", gpufhe_content_map)
     moduliP_scalar = get_item("moduliP_scalar", gpufhe_content_map)
     moduliQ_scalar = get_item("moduliQ_scalar", gpufhe_content_map)
@@ -54,7 +48,6 @@ def parse_content_map(gpufhe_content_map, device, config):
     scalingFactorsReal = get_item("scalingFactorsReal", gpufhe_content_map)
     scalingFactorsRealBig = get_item("scalingFactorsRealBig", gpufhe_content_map)
     PModq = get_item("PModq", gpufhe_content_map)
-    PInvModq = get_item("PInvModq", gpufhe_content_map)
     QmuplusPmu_map = get_item("QmuplusPmu_map", gpufhe_content_map)
     QplusP_map = get_item("QplusP_map", gpufhe_content_map)
     automorphism_transform_out = get_item("automorphism_transform_out", gpufhe_content_map)
@@ -79,10 +72,8 @@ def parse_content_map(gpufhe_content_map, device, config):
     inverse_scaled_power_of_roots_div_two = get_item("inverse_scaled_power_of_roots_div_two", gpufhe_content_map)
     power_of_roots = get_item("power_of_roots", gpufhe_content_map)
     power_of_roots_shoup = get_item("power_of_roots_shoup", gpufhe_content_map)
-    slots_left_rot_key_map = get_item("slots_left_rot_key_map", gpufhe_content_map)
     total_left_rot_key_map = get_item("total_left_rot_key_map", gpufhe_content_map)
-    slots_precompute_auto_map = get_item("slots_precompute_auto_map", gpufhe_content_map)
-    qVec = get_item("qVec", gpufhe_content_map)
+    total_precompute_auto_map = get_item("total_precompute_auto_map", gpufhe_content_map)
     q_inv_mod_q = get_item("q_inv_mod_q", gpufhe_content_map)
     q_inv_mod_q_shoup = get_item("q_inv_mod_q_shoup", gpufhe_content_map)
     qlql_inv_mod_ql_div_ql_mod_q = get_item("qlql_inv_mod_ql_div_ql_mod_q", gpufhe_content_map)
@@ -156,20 +147,18 @@ def parse_content_map(gpufhe_content_map, device, config):
     for key, value in QmaxdiffplusPmaxdiff_map.items():
         QmaxdiffplusPmaxdiff_map[key] = torch.tensor(value, dtype = torch.uint64)
 
-    left_rot_key_map = {}
-    precompute_auto_map = {}
+    left_rot_key_map = {
+        int(rotIdx): torch.stack([
+            torch.tensor(key_pair[0], dtype=torch.uint64),
+            torch.tensor(key_pair[1], dtype=torch.uint64),
+        ], dim=0)
+        for rotIdx, key_pair in total_left_rot_key_map.items()
+    }
 
-    for key_name in slots_left_rot_key_map:
-        for key in slots_left_rot_key_map[str(key_name)]:
-            left_rot_key_map[key] = torch.stack([
-                torch.tensor(v, dtype=torch.uint64)
-                for v in total_left_rot_key_map[key]
-            ], dim=0)
-    for key_name in slots_precompute_auto_map:
-        for key, value in slots_precompute_auto_map[str(key_name)].items():
-            precompute_auto_map[key] = torch.tensor(
-                value, dtype=torch.int32
-            )
+    precompute_auto_map = {
+        int(rotIdx): torch.tensor(auto_map, dtype=torch.int32)
+        for rotIdx, auto_map in total_precompute_auto_map.items()
+    }
 
     for key, value in encode_values.items():
         if isinstance(value, Plaintext):
@@ -200,7 +189,6 @@ def parse_content_map(gpufhe_content_map, device, config):
         rescaleTech,
         dcrtBits,
         max_num_moduli,
-        p,
         secretKeyDist,
         sigma,
         False,
@@ -209,11 +197,6 @@ def parse_content_map(gpufhe_content_map, device, config):
         switch_modulus_map,
         barret_k,
         barret_ratio,
-        dmoduliQ,
-        pHatInvModp,
-        pHatModp,
-        pHatModq,
-        p_mu,
         q_mu,
         moduliP_scalar,
         moduliQ_scalar,
@@ -222,7 +205,6 @@ def parse_content_map(gpufhe_content_map, device, config):
         scalingFactorsRealBig,
         PModq,
         max_int_diffs,
-        PInvModq,
         QmuplusPmu_map,
         QplusP_map,
         automorphism_transform_out,
@@ -249,7 +231,6 @@ def parse_content_map(gpufhe_content_map, device, config):
         power_of_roots_shoup,
         left_rot_key_map,
         precompute_auto_map,
-        qVec,
         q_inv_mod_q,
         q_inv_mod_q_shoup,
         qlql_inv_mod_ql_div_ql_mod_q,
@@ -287,7 +268,6 @@ class Context:
         rescaleTech,
         dcrtBits,
         max_num_moduli,
-        p,
         secretKeyDist,
         sigma,
         inBS,
@@ -296,11 +276,6 @@ class Context:
         switch_modulus_map,
         barret_k,
         barret_ratio,
-        dmoduliQ,
-        pHatInvModp,
-        pHatModp,
-        pHatModq,
-        p_mu,
         q_mu,
         moduliP_scalar,
         moduliQ_scalar,
@@ -309,7 +284,6 @@ class Context:
         scalingFactorsRealBig,
         PModq,
         max_int_diffs,
-        PInvModq,
         QmuplusPmu_map,
         QplusP_map,
         automorphism_transform_out,
@@ -336,7 +310,6 @@ class Context:
         power_of_roots_shoup,
         left_rot_key_map,
         precompute_auto_map,
-        qVec,
         q_inv_mod_q,
         q_inv_mod_q_shoup,
         qlql_inv_mod_ql_div_ql_mod_q,
@@ -376,7 +349,6 @@ class Context:
         self.rescaleTech = rescaleTech
         self.dcrtBits = dcrtBits
         self.max_num_moduli = max_num_moduli
-        self.p = p
         self.secretKeyDist = secretKeyDist
         self.sigma = sigma
 
@@ -384,25 +356,18 @@ class Context:
         self.primes = primes.clone().to(device)
         self.primes_list = self.primes.cpu().tolist()
         self.switch_modulus_map = switch_modulus_map.clone().to(device)
-        self.barret_k = barret_k.to(device)
-        # self.mont_inv = mont_inv
-        self.barret_ratio = barret_ratio.to(device)
-        # self.dmoduliQ = dmoduliQ #todo: to be removed? usage???
-        # self.pHatInvModp = pHatInvModp #todo: to be removed?
-        # self.pHatModp = pHatModp #todo: to be removed?
-        # self.pHatModq = pHatModq
-        self.p_mu = p_mu
+        self.barret_k = barret_k.clone().to(device)
+        self.barret_ratio = barret_ratio.clone().to(device)
         self.q_mu = q_mu.clone().to(device)
-        self.moduliP_scalar = moduliP_scalar
-        self.moduliQ_scalar = moduliQ_scalar
+        self.moduliP_scalar = moduliP_scalar # for computation on cpu
+        self.moduliQ_scalar = moduliQ_scalar # for computation on cpu
         self.moduliQ = moduliQ.clone().to(device)
         self.scalingFactorsReal = scalingFactorsReal
         self.scalingFactorsRealBig = scalingFactorsRealBig
         self.BsContext_map = BsContext_map
 
         # for cv_mul
-        self.PModq = PModq
-        self.PInvModq = PInvModq
+        self.PModq = PModq.clone().to(device)
         self.QmuplusPmu_map = {key: value.clone().to(device) for key, value in QmuplusPmu_map.items()}
         self.QplusP_map =  {key: value.clone().to(device) for key, value in QplusP_map.items()}
 
@@ -443,7 +408,6 @@ class Context:
         self.precompute_auto_map = {key: value.clone().to("cpu") for key, value in precompute_auto_map.items()}
 
         # for cv_drop
-        self.qVec = qVec
         self.q_inv_mod_q = q_inv_mod_q.clone().to(device)
         self.q_inv_mod_q_shoup = q_inv_mod_q_shoup.clone().to(device)
         self.qlql_inv_mod_ql_div_ql_mod_q = qlql_inv_mod_ql_div_ql_mod_q.clone().to(device)
@@ -495,7 +459,6 @@ class Context:
             self.rescaleTech,
             self.dcrtBits,
             self.max_num_moduli,
-            self.p,
             self.secretKeyDist,
             self.sigma,
             self.inBS,
@@ -504,11 +467,6 @@ class Context:
             self.switch_modulus_map,
             self.barret_k,
             self.barret_ratio,
-            self.dmoduliQ,
-            self.pHatInvModp,
-            self.pHatModp,
-            self.pHatModq,
-            self.p_mu,
             self.q_mu,
             self.moduliP_scalar,
             self.moduliQ_scalar,
@@ -517,7 +475,6 @@ class Context:
             self.scalingFactorsRealBig,
             self.PModq,
             self.max_int_diffs,
-            self.PInvModq,
             self.QmuplusPmu_map,
             self.QplusP_map,
             self.automorphism_transform_out,
@@ -544,7 +501,6 @@ class Context:
             self.power_of_roots_shoup,
             self.left_rot_key_map,
             self.precompute_auto_map,
-            self.qVec,
             self.q_inv_mod_q,
             self.q_inv_mod_q_shoup,
             self.qlql_inv_mod_ql_div_ql_mod_q,
@@ -606,7 +562,7 @@ class Context:
             cur_limbs = 0
         l = cur_limbs
         if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
-            return self.moduliQ_scalar[l]
+            return float(self.moduliQ_scalar[l]) # Moduli as real
         return self.approxSF
 
     def get_rotation_key(self, rot_index):

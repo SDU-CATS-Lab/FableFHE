@@ -74,16 +74,12 @@ def save_middle_encode(func):
     def wrapper(*args, **kwargs):
         if func.__name__ == "encode":
             input, name, _, slots, _, cryptoContext = args
-            if cryptoContext.DIRECT_LOAD == False: # only save when the middle is not generated
+            if cryptoContext.DIRECT_LOAD == False: # always replace with the new one
                 if isinstance(input, list) or isinstance(input, np.ndarray):
                     encoded_val = pre_encode(input, slots, cryptoContext)
                     middle_encoded_vals[name] = encoded_val
-                elif isinstance(input, PreEncodeValues):
-                    middle_encoded_vals[name] = input
-            elif isinstance(input, PreEncodeValues):
-                # If input is already a PreEncodeValues, we can skip pre-encoding
-                if getattr(cryptoContext, "LOAD_CHECKPOINT", False): # avoid adding same val with `full_name` again
-                    middle_encoded_vals[name] = input
+                elif isinstance(input, PreEncodeValues): # If input is already a PreEncodeValues, we can skip pre-encoding
+                    middle_encoded_vals[name] = input.deep_copy()  # use deep_copy() to aovid reference issue
             else:
                 raise TypeError(f"Unsupported input type: {type(input)}. Expected list, numpy.ndarray, or PreEncodeValues.")
             # assert isinstance(input, list) or isinstance(input, np.ndarray), \

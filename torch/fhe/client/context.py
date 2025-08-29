@@ -3,7 +3,6 @@ import warnings
 import pickle
 import sympy
 import cmath
-import torch
 from .bs_context import *
 
 class __FOR_SAVE_ONLY_Context:
@@ -424,7 +423,7 @@ class __FOR_SAVE_ONLY_Context:
             rev = ((rev[:, None] >> bits) & 1).dot(1 << (k-1-bits))
             return rev
 
-        self.encode_bitrev_indices = {log_slot : _bitrev_indices(log_slot) for log_slot in range(2, self.logN)}
+        self.encode_bitrev_indices = {log_slot: _bitrev_indices(log_slot) for log_slot in range(2, self.logN)}
 
 
         # for cuda context
@@ -767,10 +766,16 @@ class __FOR_SAVE_ONLY_Context:
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i])):
                         encode_values_tmp["{}_{}_{}_{}".format("C2S", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i][j]
+                        obj = encode_values_tmp["{}_{}_{}_{}".format("C2S", logBsSlots, i, j)]
+                        if isinstance(obj, PreEncodeValues):
+                            obj.encoded_values = obj.encoded_values.astype(np.float32)
 
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i])):
                         encode_values_tmp["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i][j]
+                        obj = encode_values_tmp["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)]
+                        if isinstance(obj, PreEncodeValues):
+                            obj.encoded_values = obj.encoded_values.astype(np.float32)
 
                 for key, value in self.BsContext_map.items():
                     # self.BsContext_map[key] = {"paramsDec" : value.paramsDec, "paramsEnc" : value.paramsEnc}

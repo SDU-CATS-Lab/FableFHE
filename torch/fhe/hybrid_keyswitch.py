@@ -38,16 +38,6 @@ def modup_to_ext(cipher, cryptoContext):
     return cipher.cipher_like(cv, is_ext=True)
 
 
-def _mult_rot_key_and_sum_ext(digits, index, cryptoContext):
-    assert digits.is_ext == True
-    norm_index = cryptoContext.norm_rot_index(index)
-    swk = cryptoContext.get_rotation_key(norm_index)
-
-    special_mod_start = cryptoContext.config.MAX_RNS_LIMBS_BY_ROT_EVK.get(norm_index, cryptoContext.L)
-    sum_mult = F.cv_innerproduct(digits.cv0(), curr_limbs=digits.cur_limbs, special_mod_start=special_mod_start, context=cryptoContext,
-                                 swk_bx=swk[0], swk_ax=swk[1])
-    return digits.cipher_like(sum_mult, is_ext=True)
-
 @decorator_factory
 def modup_to_ext_and_mult_rotkey_DL(cipher, indexes, cryptoContext):
     assert cipher.is_ext == False and cipher.cv.shape[0] == 1

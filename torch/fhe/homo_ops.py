@@ -528,7 +528,7 @@ def homo_rescale(ct, levels, cryptoContext):
             # print call stack and end the program
             traceback.print_stack()
             # sys.exit(1)
-            return ct.deep_copy()
+            return ct
     else:
         return ct
 

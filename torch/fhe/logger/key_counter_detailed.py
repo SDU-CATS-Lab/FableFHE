@@ -21,16 +21,29 @@ def key_counter_detailed(func):
             index = args[1]
         elif func.__name__ == "eval_fast_rotate":
             limbs = args[0].cur_limbs
-            index = args[2]
+            index = args[1]
+        elif func.__name__ == "eval_fast_rotate_and_add_batch":
+            limbs = args[0].cur_limbs
+            index = args[1]
         else:
             return func(*args, **kwargs)
 
         cryptoContext = args[-1]
-        norm_index = cryptoContext.norm_rot_index(index)
-        rotKey_registry_detailed["total"][norm_index][limbs] += 1
 
-        cat = _infer_category(cryptoContext)
-        rotKey_registry_detailed[cat][norm_index][limbs] += 1
+
+        if isinstance(index, list):
+            for ind in index:
+                norm_index = cryptoContext.norm_rot_index(ind)
+                rotKey_registry_detailed["total"][norm_index][limbs] += 1
+
+                cat = _infer_category(cryptoContext)
+                rotKey_registry_detailed[cat][norm_index][limbs] += 1
+        else:
+            norm_index = cryptoContext.norm_rot_index(index)
+            rotKey_registry_detailed["total"][norm_index][limbs] += 1
+
+            cat = _infer_category(cryptoContext)
+            rotKey_registry_detailed[cat][norm_index][limbs] += 1
 
         return func(*args, **kwargs)
     return wrapper

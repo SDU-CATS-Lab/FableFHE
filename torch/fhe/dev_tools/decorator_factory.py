@@ -14,7 +14,7 @@ def decorator_factory(func):
             config = cryptoContext.config
             func1 = func
             decorators = []
-            if func.__name__ == "homo_rotate" or func.__name__ == "eval_fast_rotate":
+            if func.__name__ == "homo_rotate" or func.__name__ == "eval_fast_rotate" or func.__name__ == "eval_fast_rotate_and_add_batch":
                 if config.COUNT_KEYS_DETAILED:
                     decorators.append(key_counter_detailed)
             for dec in decorators:
@@ -41,7 +41,7 @@ def decorator_factory(func):
                 decorators.append(save_middle_encode)
             if config.SAVE_END:
                 decorators.append(save_end_encode)
-            if func.__name__ == "homo_rotate" or func.__name__ == "eval_fast_rotate":
+            if func.__name__ == "homo_rotate" or func.__name__ == "eval_fast_rotate" or func.__name__ == "eval_fast_rotate_and_add_batch":
                 if config.COUNT_KEYS_DETAILED:
                     decorators.append(key_counter_detailed)
             if func.__name__ == "encode":

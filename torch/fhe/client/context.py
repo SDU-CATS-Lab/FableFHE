@@ -464,43 +464,6 @@ class __FOR_SAVE_ONLY_Context:
             self.q_inv_mod_q = None
             self.q_inv_mod_q_shoup = None
 
-
-
-            # for output & workspace
-            self.beta = (int)((self.L+self.alpha-1) / self.alpha)
-            self.inner_workspace = np.array(
-                [0] * (4 * self.num_moduli_after_modup * self.N * self.beta),
-                dtype=np.uint64,
-            )
-            self.inner_out = np.array(
-                [0] * (2 * self.num_moduli_after_modup * self.N),
-                dtype=np.uint64,
-            )
-            self.moddown_out_ax = np.array(
-                [0] * (self.num_moduli_after_moddown * self.N),
-                dtype=np.uint64,
-            )
-            self.moddown_out_bx = np.array(
-                [0] * (self.num_moduli_after_moddown * self.N),
-                dtype=np.uint64,
-            )
-            self.modup_out = np.array(
-                [0] * (self.num_moduli_after_modup * self.N * self.beta),
-                dtype=np.uint64,
-            )
-            self.rescale_out = np.array(
-                [0] * ((self.L - 1) * self.N),
-                dtype=np.uint64,
-            )
-            self.automorphism_transform_out = np.array(
-                [0] * (self.num_moduli_after_modup * self.N),
-                dtype=np.uint64,
-            )
-            self.mod_raise_out = np.array(
-                [0] * (self.L * self.N),
-                dtype=np.uint64,
-            )
-
             power_of_roots = qRootPows + pRootPows
             inverse_power_of_roots = qRootPowsInv + pRootPowsInv
             # cal basic param

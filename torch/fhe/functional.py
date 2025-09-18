@@ -227,7 +227,7 @@ def cv_innerproduct(
         primes=context.primes,
         barret_ratio=context.barret_ratio,
         barret_k=context.barret_k,
-        workspace=context.inner_workspace,
+        workspace=torch.zeros(0, device="cuda"),
     )
     return res
 
@@ -249,7 +249,7 @@ def cv_innerproduct_broadcast_cipher(
         primes=context.primes,
         barret_ratio=context.barret_ratio,
         barret_k=context.barret_k,
-        workspace=context.inner_workspace,
+        workspace= torch.zeros(0, device="cuda"),
     )
     return res
 

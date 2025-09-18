@@ -48,13 +48,6 @@ def parse_content_map(gpufhe_content_map, device, config):
     PModq = get_item("PModq", gpufhe_content_map)
     QmuplusPmu_map = get_item("QmuplusPmu_map", gpufhe_content_map)
     QplusP_map = get_item("QplusP_map", gpufhe_content_map)
-    automorphism_transform_out = get_item("automorphism_transform_out", gpufhe_content_map)
-    inner_out = get_item("inner_out", gpufhe_content_map)
-    moddown_out_ax = get_item("moddown_out_ax", gpufhe_content_map)
-    moddown_out_bx = get_item("moddown_out_bx", gpufhe_content_map)
-    modup_out = get_item("modup_out", gpufhe_content_map)
-    rescale_out = get_item("rescale_out", gpufhe_content_map)
-    mod_raise_out = get_item("mod_raise_out", gpufhe_content_map)
     hat_inverse_vec_moddown = get_item("hat_inverse_vec_moddown", gpufhe_content_map)
     hat_inverse_vec_shoup_moddown = get_item("hat_inverse_vec_shoup_moddown", gpufhe_content_map)
     prod_inv_moddown = get_item("prod_inv_moddown", gpufhe_content_map)
@@ -63,7 +56,6 @@ def parse_content_map(gpufhe_content_map, device, config):
     hat_inverse_vec_modup = get_item("hat_inverse_vec_modup", gpufhe_content_map)
     hat_inverse_vec_shoup_modup = get_item("hat_inverse_vec_shoup_modup", gpufhe_content_map)
     prod_q_i_mod_q_j_modup = get_item("prod_q_i_mod_q_j_modup", gpufhe_content_map)
-    inner_workspace = get_item("inner_workspace", gpufhe_content_map)
     mult_swk_ax = get_item("mult_swk_ax", gpufhe_content_map)
     mult_swk_bx = get_item("mult_swk_bx", gpufhe_content_map)
     inverse_power_of_roots_div_two = get_item("inverse_power_of_roots_div_two", gpufhe_content_map)
@@ -117,14 +109,6 @@ def parse_content_map(gpufhe_content_map, device, config):
     q_inv_mod_q_shoup = torch.tensor(q_inv_mod_q_shoup, dtype = torch.uint64)
     mult_swk_bx = torch.tensor(mult_swk_bx, dtype = torch.uint64)
     mult_swk_ax = torch.tensor(mult_swk_ax, dtype = torch.uint64)
-    inner_workspace = torch.tensor(inner_workspace, dtype = torch.uint64)
-    inner_out = torch.tensor(inner_out, dtype = torch.uint64)
-    moddown_out_ax = torch.tensor(moddown_out_ax, dtype = torch.uint64)
-    moddown_out_bx = torch.tensor(moddown_out_bx, dtype = torch.uint64)
-    modup_out = torch.tensor(modup_out, dtype = torch.uint64)
-    rescale_out = torch.tensor(rescale_out, dtype = torch.uint64)
-    automorphism_transform_out = torch.tensor(automorphism_transform_out, dtype = torch.uint64)
-    mod_raise_out = torch.tensor(mod_raise_out, dtype = torch.uint64)
     PModq = torch.tensor(PModq, dtype = torch.uint64)
     max_int_diffs = torch.tensor([(9223372036854775295 - prime) % prime for prime in primes.tolist()], dtype = torch.uint64)
 
@@ -206,13 +190,6 @@ def parse_content_map(gpufhe_content_map, device, config):
         max_int_diffs,
         QmuplusPmu_map,
         QplusP_map,
-        automorphism_transform_out,
-        inner_out,
-        moddown_out_ax,
-        moddown_out_bx,
-        modup_out,
-        rescale_out,
-        mod_raise_out,
         hat_inverse_vec_moddown,
         hat_inverse_vec_shoup_moddown,
         prod_inv_moddown,
@@ -221,7 +198,6 @@ def parse_content_map(gpufhe_content_map, device, config):
         hat_inverse_vec_modup,
         hat_inverse_vec_shoup_modup,
         prod_q_i_mod_q_j_modup,
-        inner_workspace,
         mult_swk_ax,
         mult_swk_bx,
         inverse_power_of_roots_div_two,
@@ -285,13 +261,6 @@ class Context:
         max_int_diffs,
         QmuplusPmu_map,
         QplusP_map,
-        automorphism_transform_out,
-        inner_out,
-        moddown_out_ax,
-        moddown_out_bx,
-        modup_out,
-        rescale_out,
-        mod_raise_out,
         hat_inverse_vec_moddown,
         hat_inverse_vec_shoup_moddown,
         prod_inv_moddown,
@@ -300,7 +269,6 @@ class Context:
         hat_inverse_vec_modup,
         hat_inverse_vec_shoup_modup,
         prod_q_i_mod_q_j_modup,
-        inner_workspace,
         mult_swk_ax,
         mult_swk_bx,
         inverse_power_of_roots_div_two,
@@ -370,15 +338,6 @@ class Context:
         self.QmuplusPmu_map = {key: value.clone().to(device) for key, value in QmuplusPmu_map.items()}
         self.QplusP_map =  {key: value.clone().to(device) for key, value in QplusP_map.items()}
 
-        # output space
-        self.automorphism_transform_out = automorphism_transform_out.clone().to(device)
-        self.inner_out = inner_out.clone().to(device)
-        self.moddown_out_ax = moddown_out_ax.clone().to(device)
-        self.moddown_out_bx = moddown_out_bx.clone().to(device)
-        self.modup_out = modup_out.clone().to(device)
-        self.rescale_out = rescale_out.clone().to(device)
-        self.mod_raise_out = mod_raise_out.clone().to(device)
-
         # for moddown
         self.hat_inverse_vec_moddown = hat_inverse_vec_moddown.clone().to(device)
         self.hat_inverse_vec_shoup_moddown = hat_inverse_vec_shoup_moddown.clone().to(device)
@@ -392,7 +351,6 @@ class Context:
         self.prod_q_i_mod_q_j_modup = prod_q_i_mod_q_j_modup.clone().to(device)
 
         # for innerproduct
-        self.inner_workspace = inner_workspace.clone().to(device)
         self.mult_swk_ax = mult_swk_ax.clone().to(device)
         self.mult_swk_bx = mult_swk_bx.clone().to(device)
 
@@ -477,13 +435,6 @@ class Context:
             self.max_int_diffs,
             self.QmuplusPmu_map,
             self.QplusP_map,
-            self.automorphism_transform_out,
-            self.inner_out,
-            self.moddown_out_ax,
-            self.moddown_out_bx,
-            self.modup_out,
-            self.rescale_out,
-            self.mod_raise_out,
             self.hat_inverse_vec_moddown,
             self.hat_inverse_vec_shoup_moddown,
             self.prod_inv_moddown,
@@ -492,7 +443,6 @@ class Context:
             self.hat_inverse_vec_modup,
             self.hat_inverse_vec_shoup_modup,
             self.prod_q_i_mod_q_j_modup,
-            self.inner_workspace,
             self.mult_swk_ax,
             self.mult_swk_bx,
             self.inverse_power_of_roots_div_two,

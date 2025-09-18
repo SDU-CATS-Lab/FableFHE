@@ -1075,7 +1075,15 @@ def encode(
             f"scaling_factor = {scaling_factor}. " \
             "Either max_encoded_value should be less than 1e-20, or the log2 of the scaled value should be less than 61."
 
-    middle_value.encoded_values = torch.tensor(middle_value.encoded_values, dtype=torch.float32, device=cryptoContext.device)
+    ev = middle_value.encoded_values
+    if isinstance(ev, torch.Tensor):
+        # 不改变 dtype/device 时不会复制；需要改变时最小化复制
+        ev = ev.to(dtype=torch.float32, device=cryptoContext.device, non_blocking=True)
+    else:
+        # 不是 Tensor 再构造，避免重复从 Tensor 构造的警告/拷贝
+        ev = torch.as_tensor(ev, dtype=torch.float32)  # 先在 CPU
+        ev = ev.to(device=cryptoContext.device, non_blocking=True)
+    middle_value.encoded_values = ev
 
     # print("slots: ", slots, "shape", middle_value.encoded_values.shape)
     middle_value.encoded_values = middle_value.encoded_values.reshape(-1, 2 * slots) #TODO workaround, to remove this in the future

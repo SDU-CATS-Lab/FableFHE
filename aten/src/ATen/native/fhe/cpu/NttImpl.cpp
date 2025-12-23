@@ -302,8 +302,7 @@ void NTT_except_some_range_impl(
   const int64_t n = param_degree >> 1;
 #pragma omp parallel for schedule(static) num_threads(max_threads)
   for (int bach = 0; bach < batch; ++bach) {
-    uint64_t primeidx = batch - 1 - bach;
-    +start_prime_idx;
+    uint64_t primeidx = batch - 1 - bach + start_prime_idx;
     if (primeidx >= excluded_range_start && primeidx < excluded_range_end)
       continue;
     uint64_t prime_idx =

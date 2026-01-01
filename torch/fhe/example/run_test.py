@@ -9,23 +9,34 @@ import torch.fhe.utils as utils
 
 DATA_DIR = os.environ["DATA_DIR"]
 
-maxLevelsRemaining = 11
-logBsSlots_list = [14]
-logN = 16
+maxMultDepthRemaining = 3
+logBsSlots_list = [12]
+logN = 14
 dnum = 3
-dcrtBits = 56
+dcrtBits = 59
 firstMod = 60
 levelBudget_list = [[4, 4]]
+rescaleTech = "FLEXIBLEAUTO"  # "FLEXIBLEAUTO" # "FIXEDMANUAL" # "FIXEDAUTO"
+path = DATA_DIR
+secretKeyDist = "UNIFORM_TERNARY"  # "SPARSE_TERNARY"  "UNIFORM_TERNARY"
+device = "cuda"  # "cuda" # "cpu"
+
+maxMultDepthRemaining = 11
+logBsSlots_list = [14]
+logN = 16
+dnum = 6
+dcrtBits = 56
+firstMod = 60
+levelBudget_list = [[4,4]]
 rescaleTech = "FIXEDMANUAL"  # "FLEXIBLEAUTO" # "FIXEDMANUAL" # "FIXEDAUTO"
 path = DATA_DIR
 secretKeyDist = "SPARSE_TERNARY"  # "SPARSE_TERNARY"  "UNIFORM_TERNARY"
 device = "cuda"  # "cuda" # "cpu"
-
-config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True)
-
+config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, COUNT_OPS=True)
+rot_list = []
 cryptoContext, openfhe_context = utils.try_load_context(
-    int(maxLevelsRemaining),
-    [],
+    int(maxMultDepthRemaining),
+    rot_list,
     logBsSlots_list,
     int(logN),
     int(dnum),
@@ -34,12 +45,15 @@ cryptoContext, openfhe_context = utils.try_load_context(
     levelBudget_list,
     secretKeyDist,
     rescaleTech,
-    device=device,
+    device,
     save_dir=path,
     config=config,
 )
+print(f"length of rot list: {len(rot_list)}")
+print(f"level budget: {levelBudget_list}")
+print("cryptoContext: ", cryptoContext)
 
-logBsSlots = logBsSlots_list[0]
+encode_slots = (1<<(logN-1))
 
 # Test the correctness of the bootstrapping
 values = [
@@ -52,16 +66,24 @@ values = [
     0.777777,
     0.888888,
 ]
-x = np.array([values[i % len(values)] for i in range((1 << logBsSlots))])
+x = np.array([values[i % len(values)] for i in range(encode_slots)])
 cipher = openfhe_context.encrypt(
-    x,  device, 1,  0, (1 << logBsSlots)
+    x, device, 1, openfhe_context.depth - 1, encode_slots
 )  # specify the slots value explicitly
 
-start_time = time.time()
-result = BS.eval_bootstrap(
-    cipher, cryptoContext.L-6, logBsSlots, levelBudget_list[0], cryptoContext
-)
-print("Time taken for bootstrapping:", time.time() - start_time)
+repeat = 2
+for j in range(len(logBsSlots_list)):
+    result = BS.eval_bootstrap(
+        cipher, cryptoContext.L-6, logBsSlots_list[j], levelBudget_list[0], cryptoContext
+    )
+    start_time = time.time()
+    for i in range(repeat):
+        result = BS.eval_bootstrap(
+            cipher, cryptoContext.L-6, logBsSlots_list[j], levelBudget_list[0], cryptoContext
+        )
+    end_time = time.time()
+    print(f"Time taken for bootstrapping slots {logBsSlots_list[j]}: ", (end_time - start_time)/repeat)
+
 
 clear_result = openfhe_context.decrypt(result)  # decrypt by cc with different slots value should be fine
 clear_result = clear_result.cpu().numpy().reshape(-1)

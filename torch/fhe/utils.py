@@ -101,7 +101,7 @@ def round_half_away_from_zero(number, ndigits=0):
 
 
 def try_load_context(
-    maxLevelsRemaining,
+    maxMultDepthRemaining,
     rotIndex_list,
     logBsSlots_list,
     logN,
@@ -134,7 +134,7 @@ def try_load_context(
         levelBudget_list = list(levelBudget_list)
 
     load_path = save_dir + "/GPU-FHE-CONTEXT_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}.pkl".format(
-        maxLevelsRemaining,
+        maxMultDepthRemaining,
         "-".join(map(str, logBsSlots_list)),
         "-".join("-".join(map(str, levelBudget)) for levelBudget in levelBudget_list),
         logN,
@@ -150,7 +150,7 @@ def try_load_context(
     debug_load_path = (
         save_dir
         + "/DEBUG-GPU-FHE-CONTEXT_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}.pkl".format(
-            maxLevelsRemaining,
+            maxMultDepthRemaining,
             "-".join(map(str, logBsSlots_list)),
             "-".join(
                 "-".join(map(str, levelBudget)) for levelBudget in levelBudget_list
@@ -169,7 +169,7 @@ def try_load_context(
         not os.path.exists(debug_load_path) and config.COMPARE_WITH_OPENFHE == True
     ):
         gen_contexts(
-            maxLevelsRemaining=maxLevelsRemaining,
+            maxMultDepthRemaining=maxMultDepthRemaining,
             rotIndex_list=rotIndex_list,
             logBsSlots_list=logBsSlots_list,
             logN=logN,

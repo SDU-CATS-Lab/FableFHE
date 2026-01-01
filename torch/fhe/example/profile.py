@@ -41,7 +41,7 @@ def print_profiling_result():
 
 
 def profiling_single_op(
-    maxLevelsRemaining=20,
+    maxMultDepthRemaining=20,
     appRotIndex_list=[-1, 2],
     logBsSlots_list=[12],
     logN=16,
@@ -57,7 +57,7 @@ def profiling_single_op(
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True)
 
     cryptoContext, openfhe_context = utils.try_load_context(
-        maxLevelsRemaining,
+        maxMultDepthRemaining,
         appRotIndex_list,
         logBsSlots_list,
         logN,

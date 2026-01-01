@@ -15,7 +15,7 @@ class __FOR_SAVE_ONLY_Context:
         specialMod,
         dnum,
         levelBudget_list,
-        maxLevelsRemaining,
+        maxMultDepthRemaining,
         moduliQ_scalar=None,
         moduliP_scalar=None,
         rootsQ=None,
@@ -753,7 +753,7 @@ class __FOR_SAVE_ONLY_Context:
                 else:
                     assert config.COMPARE_WITH_OPENFHE == False, "Cannot compare with openfhe if not using fully pre-encoded BS FFT"
                     self.BsContext_map[str(logBsSlots)].eval_bootstrap_setup(
-                        self, level_budget, dim1, (1 << logBsSlots), 0, maxLevelsRemaining
+                        self, level_budget, dim1, (1 << logBsSlots), 0, maxMultDepthRemaining
                     )
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i])):

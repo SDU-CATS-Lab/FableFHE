@@ -14,6 +14,9 @@ def print_failed(message):
     print(colored(message, "red"))
 
 
+
+
+
 def test_homoaddtime(
         maxMultDepthRemaining=3,
         rotIndex_list=[-1],
@@ -29,10 +32,28 @@ def test_homoaddtime(
 ):
     if not os.path.exists(DATA_DIR):
         raise ValueError(f"Directory {DATA_DIR} does not exist!")
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
     logBsSlots = logBsSlots_list[0]
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
@@ -63,10 +84,29 @@ def switch_context_example(
 ):
     if not os.path.exists(DATA_DIR):
         raise ValueError(f"Directory {DATA_DIR} does not exist!")
+
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
     logBsSlots = logBsSlots_list[0]
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
@@ -122,10 +162,28 @@ def app_without_bs_example_debug_cpu(
     if not os.path.exists(DATA_DIR):
         raise ValueError(f"Directory {DATA_DIR} does not exist!")
 
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
     logBsSlots = logBsSlots_list[0]
@@ -208,11 +266,28 @@ def app_without_bs_example_debug(
         device="cuda",
         save_dir=DATA_DIR
 ):
-
-    config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True)
-    cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
+    config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
+    cryptoContext, openfhe_context, openfhe_boot_contexts = (
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
     encode_slots = (1 << 11)
@@ -251,12 +326,29 @@ def slot_conversion(
         save_dir=DATA_DIR
 ):
 
-    config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True)
-    cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
+    config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
+    cryptoContext, openfhe_context, openfhe_boot_contexts = (
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
-
     encode_slots = (1 << 10)
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(encode_slots)]
@@ -293,11 +385,28 @@ def app_example_debug(
         device="cuda",
         save_dir=DATA_DIR
 ):
-
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(CHECK_CIPHER=False, PTX_TWIN=False, AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True) #eval_bootstrap and PTX_TWIN cannot pass CHECK_CIPHER
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
     encode_slots = (1 << 11)
@@ -379,10 +488,28 @@ def app_example_release(
         AUTO_LOAD_KEYS=True
 ):
 
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=AUTO_LOAD_KEYS)
     cryptoContext, openfhe_context = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
     print("Current allocated memory (GB):", torch.cuda.memory_allocated() / 1024 / 1024 / 1024)
@@ -453,10 +580,28 @@ def encode_test_case(
         device="cuda",
         save_dir=DATA_DIR
 ):
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": [],
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True, SAVE_MIDDLE=True)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
     cryptoContext.DIRECT_LOAD = False
     ############
@@ -591,11 +736,28 @@ def ct_pt_test_case(
         save_dir=DATA_DIR,
         plaintext_twin = False
 ):
-
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": [],
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True, PTX_TWIN = plaintext_twin)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
     encode_slots=(1 << 11)
@@ -674,11 +836,28 @@ def double_bs_debug(
         device="cuda",
         save_dir=DATA_DIR,
 ):
-
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": rotIndex_list,
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxMultDepthRemaining, rotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
     openfhe_boot_context = openfhe_boot_contexts[str(logBsSlots_list[0])]
@@ -722,10 +901,28 @@ def gen_CoeffSlots_matrix_test_case(
         device="cuda",
         save_dir=DATA_DIR
 ):
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": [],
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, SAVE_MIDDLE=False, ENCODE_BS_FFT=False)
-    cryptoContext, openfhe_context= (
-        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+    cryptoContext, openfhe_context, _ = (
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
     # precom->m_U0hatTPreFFT = EvalCoeffsToSlotsPrecompute(cc, ksiPows, rotGroup, false, scaleEnc, lEnc);
     # precom->m_U0PreFFT = EvalSlotsToCoeffsPrecompute(cc, ksiPows, rotGroup, false, scaleDec, lDec);
@@ -892,11 +1089,28 @@ def slim_bs_test_case(
     # cryptoContext.BsContext_map[str(logBsSlots_list[0])].m_U0PreFFT = s2c_matrix
 
     import time
-
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": [],
+        "bootstrap_config":{
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config":{
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None, # for "COMPOSITESCALINGMANUAL" only
+            "rescaleTech": rescaleTech, #"COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+        },
+    }
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC = True, COMPARE_WITH_OPENFHE=True, SAVE_MIDDLE=False)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
-                               levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
+        utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
     encode_slots = (1 << 13)

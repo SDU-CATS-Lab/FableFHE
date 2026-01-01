@@ -34,17 +34,31 @@ secretKeyDist = "SPARSE_TERNARY"  # "SPARSE_TERNARY"  "UNIFORM_TERNARY"
 device = "cuda"  # "cuda" # "cpu"
 config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, COUNT_OPS=True)
 rot_list = []
+
+meta_data = {
+    "schema_version": None,
+    "maxMultDepthRemaining": maxMultDepthRemaining,
+    "rotIndex_list": [],
+    "bootstrap_config": {
+        "logBsSlots_list": logBsSlots_list,
+        "levelBudget_list": levelBudget_list,
+    },
+    "basic_config": {
+        "logN": logN,
+        "secretKeyDist": "UNIFORM_TERNARY",
+        "dnum": dnum,
+        "dcrtBits": dcrtBits,
+        "firstMod": firstMod,
+        "register_word_size": None,
+        "composite_degree": None,  # for "COMPOSITESCALINGMANUAL" only
+        "rescaleTech": rescaleTech,
+        # "COMPOSITESCALINGMANUAL"  # "COMPOSITESCALINGAUTO" # "FLEXIBLEAUTO" # "FIXEDMANUAL"
+    },
+}
+
+
 cryptoContext, openfhe_context = utils.try_load_context(
-    int(maxMultDepthRemaining),
-    rot_list,
-    logBsSlots_list,
-    int(logN),
-    int(dnum),
-    int(dcrtBits),
-    int(firstMod),
-    levelBudget_list,
-    secretKeyDist,
-    rescaleTech,
+    meta_data,
     device,
     save_dir=path,
     config=config,

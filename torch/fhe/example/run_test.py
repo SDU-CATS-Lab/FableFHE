@@ -66,7 +66,7 @@ values = [
     0.777777,
     0.888888,
 ]
-x = np.array([values[i % len(values)] for i in range((1 << encode_slots))])
+x = np.array([values[i % len(values)] for i in range(encode_slots)])
 cipher = openfhe_context.encrypt(
     x, device, 1, openfhe_context.depth - 1, encode_slots
 )  # specify the slots value explicitly

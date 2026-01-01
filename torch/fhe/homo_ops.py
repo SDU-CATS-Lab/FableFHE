@@ -1052,7 +1052,7 @@ from .dev_tools.encode_tool import pre_encode
 def encode(
     x,
     name,
-    level,
+    cur_limbs,
     slots,
     is_ext,
     cryptoContext
@@ -1070,7 +1070,6 @@ def encode(
         print(f"Invalid input type: {type(x)}")
         raise ValueError("Invalid input type")
 
-    cur_limbs = cryptoContext.L - level
 
     if cryptoContext.rescaleTech == "FLEXIBLEAUTOEXT":
         scaling_factor = cryptoContext.GetScalingFactorRealBig(cur_limbs)
@@ -1138,7 +1137,7 @@ def slot_resize(x, slots, cryptoContext):
         mask = encode(
             cryptoContext.encode_values[mask_name],
             mask_name,
-            cryptoContext.L - x.cur_limbs,
+            x.cur_limbs,
             x.slots,
             x.is_ext,
             cryptoContext,

@@ -27,14 +27,14 @@ def _encrypt(pk0, pk1, ptx, device, cryptoContext):
     return Cipher.Cipher(cv_reshaped, cur_limbs, ptx.scaling_factor, ptx.noise_deg, ptx.slots, is_ext=False)
 
 
-def encrypt(x, device, scale_deg, level, slots, openfheContext, cryptoContext):
+def encrypt(x, device, scale_deg, cur_limbs, slots, openfheContext, cryptoContext):
     pk=openfheContext.publicKey.GetKeyValue()
     [pk0,pk1] = [torch.tensor(elem, device=device, dtype=torch.uint64) for elem in pk]
-    ptx = fhe.encode(x, "encrypt", level, slots, False, cryptoContext)
+    ptx = fhe.encode(x, "encrypt", cur_limbs, slots, False, cryptoContext)
     cipher = _encrypt(pk0, pk1, ptx, device, cryptoContext)
 
     if cryptoContext.config.COMPARE_WITH_OPENFHE:
-        openfheptx = openfheContext.cc.MakeCKKSPackedPlaintext(x, scale_deg, level, None, slots)
+        openfheptx = openfheContext.cc.MakeCKKSPackedPlaintext(x, scale_deg, cur_limbs, None, slots)
         openfhe_cipher = openfheContext.cc.Encrypt(openfheContext.publicKey, openfheptx)
         return cipher, openfhe_cipher
     else:

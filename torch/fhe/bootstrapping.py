@@ -242,7 +242,7 @@ def coeffs_slots_conversion(ciphertext, direction: str, slots: int, level_budget
         inner_exts = []
         for i in range(baby_step):
             name = "NEW_{}_{}_{}_{}".format(direction, logSlots, s, i)
-            encodes_new = homo_ops.encode(cryptoContext.encode_values[name], name, cryptoContext.L - fast_rotation_ext.cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext)
+            encodes_new = homo_ops.encode(cryptoContext.encode_values[name], name,fast_rotation_ext.cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext)
             inner_ext = homo_ops.pairwise_mac(
                 fast_rotation_ext,
                 encodes_new,

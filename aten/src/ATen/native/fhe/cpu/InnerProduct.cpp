@@ -132,7 +132,7 @@ static void innerproduct_template(
     }
   }
 #else
-  std::cout << "AVX512 not enabled!" << std::endl;
+//  std::cout << "AVX512 not enabled!" << std::endl;
   const int beta = int((curr_limbs + alpha - 1) / alpha);
   int64_t sizeQP = primes.numel();
   int64_t sizeP = sizeQP - level;

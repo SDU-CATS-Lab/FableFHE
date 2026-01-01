@@ -32,6 +32,7 @@ def parse_content_map(gpufhe_content_map, device, config):
     logBsSlots_list = get_item("logBsSlots_list", gpufhe_content_map)
     specialMod = get_item("specialMod", gpufhe_content_map)
     rescaleTech = get_item("rescaleTech", gpufhe_content_map)
+    firstMod = get_item("firstMod", gpufhe_content_map)
     dcrtBits = get_item("dcrtBits", gpufhe_content_map)
     max_num_moduli = get_item("max_num_moduli", gpufhe_content_map)
     secretKeyDist = get_item("secretKeyDist", gpufhe_content_map)
@@ -174,6 +175,7 @@ def parse_content_map(gpufhe_content_map, device, config):
         logBsSlots_list,
         specialMod,
         rescaleTech,
+        firstMod,
         dcrtBits,
         max_num_moduli,
         secretKeyDist,
@@ -251,6 +253,7 @@ class Context:
         logBsSlots_list,
         auxModSize,
         rescaleTech,
+        firstMod,
         dcrtBits,
         max_num_moduli,
         secretKeyDist,
@@ -330,6 +333,7 @@ class Context:
         self.logBsSlots_list = logBsSlots_list
         self.auxModSize = auxModSize
         self.rescaleTech = rescaleTech
+        self.firstMod = firstMod
         self.dcrtBits = dcrtBits
         self.max_num_moduli = max_num_moduli
         self.secretKeyDist = secretKeyDist
@@ -439,6 +443,7 @@ class Context:
             self.logBsSlots_list,
             self.auxModSize,
             self.rescaleTech,
+            self.firstMod,
             self.dcrtBits,
             self.max_num_moduli,
             self.secretKeyDist,
@@ -564,8 +569,8 @@ class Context:
         s.append(f"{'logBsSlots:':20} {self.logBsSlots_list}")
         s.append(f"{'N:':20} {self.N}")
         s.append(f"{'dnum:':20} {self.dnum}")
+        s.append(f"{'firstMod:':20} {self.firstMod}")
         s.append(f"{'dcrtBits:':20} {self.dcrtBits}")
-        # s.append(f"{'firstMod:':20} {self.firstMod}")  # todo: to add
         s.append(f"{'K:':20} {self.K}")
         s.append(f"{'levelBudget_list:':20} {self.levelBudget}")
         s.append(f"{'rescaleTech:':20} {self.rescaleTech}")

@@ -228,7 +228,7 @@ def coeffs_slots_conversion(ciphertext, direction: str, slots: int, level_budget
             name = "{}_{}_{}_{}".format(direction, logSlots, s, G)
             inner_ext = homo_ops.homo_mul_pt(
                 fast_rotation_ext[0],
-                homo_ops.encode(cryptoContext.encode_values[name], name, cryptoContext.L - fast_rotation_ext[0].cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext),
+                homo_ops.encode(cryptoContext.encode_values[name], name, fast_rotation_ext[0].cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext),
                 cryptoContext
             )
             for j in range(1, giant_step):
@@ -236,7 +236,7 @@ def coeffs_slots_conversion(ciphertext, direction: str, slots: int, level_budget
                     name = "{}_{}_{}_{}".format(direction, logSlots, s, G+j)
                     tmp_ext = homo_ops.homo_mul_pt(
                         fast_rotation_ext[j],
-                        homo_ops.encode(cryptoContext.encode_values[name], name, cryptoContext.L - fast_rotation_ext[j].cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext),
+                        homo_ops.encode(cryptoContext.encode_values[name], name, fast_rotation_ext[j].cur_limbs, cryptoContext.encode_values[name].slots, True, cryptoContext),
                         cryptoContext
                     )
                     inner_ext = homo_ops.homo_add(inner_ext, tmp_ext, cryptoContext)

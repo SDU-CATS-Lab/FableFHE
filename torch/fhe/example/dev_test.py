@@ -464,7 +464,7 @@ def encode_test_case(
     ############
     x = [0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0]
     encode_slots = (1<<10)
-    plaintext = homo_ops.encode(x, "test1", 0, encode_slots, False, cryptoContext)
+    plaintext = homo_ops.encode(x, "test1", cryptoContext.L, encode_slots, False, cryptoContext)
     plaintext_golden = openfhe_context.encode(x, device, 1, 0, encode_slots)
 
     all_correct = True
@@ -547,7 +547,7 @@ def encode_test_case(
     encode_slots = (1<<10)
     pre_encode_value = homo_ops.pre_encode(x, encode_slots, cryptoContext)
     pre_encode_value.encoded_values = torch.tensor(pre_encode_value.encoded_values, device=device, dtype=torch.double)
-    plaintext = homo_ops.encode(pre_encode_value, "test4", 0, encode_slots, False, cryptoContext)
+    plaintext = homo_ops.encode(pre_encode_value, "test4", cryptoContext.L, encode_slots, False, cryptoContext)
 
     plaintext_golden = openfhe_context.encode(x, device, 1, 0, encode_slots)
 

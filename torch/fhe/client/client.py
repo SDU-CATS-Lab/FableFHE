@@ -51,8 +51,8 @@ class OpenFHEContext:
         openfhe.DeserializeEvalAutomorphismKeyString(debug_keys["rot_key"], openfhe.BINARY)
 
 
-    def encode(self, x, device, scale_deg, level, slots):
-        ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, level, None, slots)
+    def encode(self, x, device, scale_deg, cur_limbs, slots):
+        ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, self.depth+1-cur_limbs, None, slots)
         ptx.Encode()
         data = ptx.GetVectorOfData()
         mv = [torch.tensor(data, device=device, dtype=torch.uint64)]
@@ -61,8 +61,8 @@ class OpenFHEContext:
             gpufhe_cipher.ptx_twin = np.array(x + [0] * (slots - len(x)))
         return gpufhe_cipher
 
-    def encrypt(self, x, device, scale_deg, level, slots):
-        ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, level, None, slots)
+    def encrypt(self, x, device, scale_deg, cur_limbs, slots):
+        ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, self.depth + 1-cur_limbs, None, slots)
         cipher = self.cc.Encrypt(self.publicKey, ptx)
         data = cipher.GetVectorOfData()
         cv = [torch.tensor(elem, device=device, dtype=torch.uint64) for elem in data]

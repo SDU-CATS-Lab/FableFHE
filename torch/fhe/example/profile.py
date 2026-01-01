@@ -86,9 +86,9 @@ def profiling_single_op(
     ]
     x = np.array([values[i % len(values)] for i in range(encode_slots)])
     pre_encode_value = homo_ops.pre_encode(x, encode_slots, cryptoContext)
-    cipher = openfhe_context.encrypt(x, device, 1, 0, encode_slots)
-    cipher_rescale = openfhe_context.encrypt(x, device, 2, 0, encode_slots)
-    plaintext = openfhe_context.encode(values, device, 1, 0, encode_slots)
+    cipher = openfhe_context.encrypt(x, device, 1, cryptoContext.L, encode_slots)
+    cipher_rescale = openfhe_context.encrypt(x, device, 2, cryptoContext.L, encode_slots)
+    plaintext = openfhe_context.encode(values, device, 1, cryptoContext.L, encode_slots)
 
     for limb in range(1, cipher.cur_limbs + 1):
         tmp_ct = homo_ops._drop_last_elements(cipher, cipher.cur_limbs - limb, cryptoContext)

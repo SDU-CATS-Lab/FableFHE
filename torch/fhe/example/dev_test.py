@@ -58,7 +58,7 @@ def test_homoaddtime(
     logBsSlots = logBsSlots_list[0]
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     xcpu = np.array([values[i % len(values)] for i in range(1 << logBsSlots)])
-    cipherxcpu, cipher_openfhe = openfhe_context.encrypt(xcpu, "cpu", 1, openfhe_context.depth - 15, (1 << logBsSlots))
+    cipherxcpu, cipher_openfhe = openfhe_context.encrypt(xcpu, "cpu", 1, 15, (1 << logBsSlots))
     cipher_cpu = cipherxcpu.deep_copy()
     cipher_cpu.cv = [cv.cpu() for cv in cipher_cpu.cv]
     a=cryptoContext.cpu()
@@ -113,8 +113,8 @@ def switch_context_example(
     
     xcpu = np.array([values[i % len(values)] for i in range(1 << logBsSlots)])
     xgpu = np.array([values[i % len(values)] for i in range(1 << logBsSlots)])
-    cipherxcpu, cipher_openfhe = openfhe_context.encrypt(xcpu, "cpu", 1, openfhe_context.depth - 1, (1 << logBsSlots))
-    cipherxgpu, cipher_openfhexgpu = openfhe_context.encrypt(xgpu, "cuda", 1, openfhe_context.depth - 1, (1 << logBsSlots))
+    cipherxcpu, cipher_openfhe = openfhe_context.encrypt(xcpu, "cpu", 1, 2, (1 << logBsSlots))
+    cipherxgpu, cipher_openfhexgpu = openfhe_context.encrypt(xgpu, "cuda", 1, 2, (1 << logBsSlots))
     cipher_cpu = cipherxcpu.deep_copy()
     cipher_cpu.cv = cipher_cpu.cv.cpu()
     a=cryptoContext.cpu()
@@ -189,7 +189,7 @@ def app_without_bs_example_debug_cpu(
     logBsSlots = logBsSlots_list[0]
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(1 << logBsSlots)]
-    cipher, cipher_openfhe = openfhe_context.encrypt(x, "cpu", 1, openfhe_context.depth - 1, (1 << logBsSlots))
+    cipher, cipher_openfhe = openfhe_context.encrypt(x, "cpu", 1, 2, (1 << logBsSlots))
 
     # do the application computation
     print("start gpu")
@@ -293,7 +293,7 @@ def app_without_bs_example_debug(
     encode_slots = (1 << 11)
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(encode_slots)]
-    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, openfhe_context.depth - 1, encode_slots)
+    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, 2, encode_slots)
 
     # do the application computation
     cipher = homo_ops.homo_rotate(cipher, -1, cryptoContext)
@@ -352,7 +352,7 @@ def slot_conversion(
     encode_slots = (1 << 10)
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(encode_slots)]
-    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, openfhe_context.depth - 1, encode_slots)
+    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, 2, encode_slots)
 
     cipher1 = torch.fhe.homo_ops.slot_resize(cipher, 1 << 12, cryptoContext)
     clear_result = openfhe_context.decrypt(cipher1)
@@ -412,7 +412,7 @@ def app_example_debug(
     encode_slots = (1 << 11)
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(encode_slots)]
-    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, openfhe_context.depth - 1, encode_slots)
+    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, 2, encode_slots)
 
     # do the application computation
     cipher = homo_ops.homo_rotate(cipher, -1, cryptoContext)
@@ -518,12 +518,12 @@ def app_example_release(
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     # x = np.array([values[i % len(values)] for i in range(encode_slots)])
     x = [values[i % len(values)] for i in range(encode_slots)]
-    cipher = openfhe_context.encrypt(x, device, 1, openfhe_context.depth - 1, encode_slots)
+    cipher = openfhe_context.encrypt(x, device, 1, 2, encode_slots)
 
     values1 = [0.888888, 0.888888, 0.888888, 0.888888, 0.888888, 0.888888, 0.888888, 0.888888]
     # x1 = np.array([values1[i % len(values1)] for i in range(encode_slots)])
     x1 = [values1[i % len(values1)] for i in range(encode_slots)]
-    cipher1 = openfhe_context.encrypt(x1, device, 1, 0, encode_slots)
+    cipher1 = openfhe_context.encrypt(x1, device, 1, cryptoContext.L, encode_slots)
 
     # do the application computation
     cipher = homo_ops.homo_rotate(cipher, -1, cryptoContext)
@@ -610,7 +610,7 @@ def encode_test_case(
     x = [0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0]
     encode_slots = (1<<10)
     plaintext = homo_ops.encode(x, "test1", cryptoContext.L, encode_slots, False, cryptoContext)
-    plaintext_golden = openfhe_context.encode(x, device, 1, 0, encode_slots)
+    plaintext_golden = openfhe_context.encode(x, device, 1, cryptoContext.L, encode_slots)
 
     all_correct = True
     attributes = [
@@ -699,8 +699,8 @@ def encode_test_case(
     pre_encode_value.encoded_values = torch.concat([pre_encode_value.encoded_values, pre_encode_value1.encoded_values], dim=0)
     plaintext = homo_ops.encode(pre_encode_value, "test4", cryptoContext.L, encode_slots, False, cryptoContext)
 
-    plaintext_golden = openfhe_context.encode(x, device, 1, 0, encode_slots)
-    plaintext_golden1 = openfhe_context.encode(x1, device, 1, 0, encode_slots)
+    plaintext_golden = openfhe_context.encode(x, device, 1, cryptoContext.L, encode_slots)
+    plaintext_golden1 = openfhe_context.encode(x1, device, 1, cryptoContext.L, encode_slots)
     # print("plaintext", plaintext)
     # print("plaintext.shape", plaintext.cv.shape)
     all_correct = True
@@ -772,8 +772,8 @@ def ct_pt_test_case(
     encode_slots=(1 << 11)
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(encode_slots)]
-    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, 0, encode_slots)
-    encoded = openfhe_context.encode(values, device, 1, 0, encode_slots)
+    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, cryptoContext.L, encode_slots)
+    encoded = openfhe_context.encode(values, device, 1, cryptoContext.L, encode_slots)
     encoded.cv = encoded.cv.to(device)
     result = homo_ops.homo_add_pt(cipher, encoded, cryptoContext)
     clear_result = openfhe_context.decrypt(result)  # decrypt by cc with different slots value should be fine
@@ -874,7 +874,7 @@ def double_bs_debug(
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(encode_slots)]
     openfhe_boot_context.config = openfhe_context.config
-    cipher, cipher_openfhe = openfhe_boot_context.encrypt(x, device, 1, openfhe_context.depth - 1, encode_slots)
+    cipher, cipher_openfhe = openfhe_boot_context.encrypt(x, device, 1, 2, encode_slots)
 
     precision = 17
 
@@ -962,7 +962,7 @@ def gen_CoeffSlots_matrix_test_case(
     encode_slots = (1 << 11)
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     x = [values[i % len(values)] for i in range(encode_slots)]
-    cipher = openfhe_context.encrypt(x, device, 1, openfhe_context.depth - 1, encode_slots)
+    cipher = openfhe_context.encrypt(x, device, 1, 2, encode_slots)
 
     # bootstrapping
     result = eval_bootstrap(cipher, cryptoContext.L, logBsSlots_list[0], levelBudget_list[0], cryptoContext)
@@ -1129,8 +1129,8 @@ def slim_bs_test_case(
 
     # add a mult
     # note: there should be at least two limbs before go into bootstrap, should be more if we need to do computations under coeff domain
-    cipher_level = cryptoContext.L - (maxMultDepthRemaining + 1 + 4)  # fixme: poor work around here, since `eval_slots_to_coeffs_precompute` cant be accessed outside now
-    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, cipher_level, Nh)
+    cur_limbs =  (maxMultDepthRemaining + 1 + 4)  # fixme: poor work around here, since `eval_slots_to_coeffs_precompute` cant be accessed outside now
+    cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, cur_limbs, Nh)
     cipher.slots = encode_slots
 
     result2 = eval_slim_bootstrap(cipher, cryptoContext.L, logBsSlots_list[0], levelBudget_list[0], cryptoContext)

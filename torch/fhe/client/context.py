@@ -41,6 +41,7 @@ class __FOR_SAVE_ONLY_Context:
         self.specialMod = specialMod
 
         self.logN = logN
+        self.firstMod = firstMod
         self.dcrtBits = dcrtBits
         self.L = int(L)
         self.K = int(K)

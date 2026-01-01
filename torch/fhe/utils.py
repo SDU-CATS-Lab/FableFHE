@@ -101,20 +101,34 @@ def round_half_away_from_zero(number, ndigits=0):
 
 
 def try_load_context(
-    maxMultDepthRemaining,
-    rotIndex_list,
-    logBsSlots_list,
-    logN,
-    dnum,
-    dcrtBits,
-    firstMod,
-    levelBudget_list,
-    secretKeyDist,
-    rescaleTech,
+    meta_data,
     device,
     save_dir,
     config
 ):
+    from types import SimpleNamespace
+
+    def to_namespace(x):
+        if isinstance(x, dict):
+            return SimpleNamespace(**{k: to_namespace(v) for k, v in x.items()})
+        if isinstance(x, list):
+            return [to_namespace(v) for v in x]
+        return x
+
+    md = to_namespace(meta_data)
+    maxMultDepthRemaining = md.maxMultDepthRemaining
+    rotIndex_list = md.rotIndex_list
+
+    logBsSlots_list = md.bootstrap_config.logBsSlots_list
+    levelBudget_list = md.bootstrap_config.levelBudget_list
+
+    logN = md.basic_config.logN
+    secretKeyDist = md.basic_config.secretKeyDist
+    dnum = md.basic_config.dnum
+    dcrtBits = md.basic_config.dcrtBits
+    firstMod = md.basic_config.firstMod
+    rescaleTech = md.basic_config.rescaleTech
+
 
     NO_BS=False
     if logBsSlots_list is None or logBsSlots_list == []:

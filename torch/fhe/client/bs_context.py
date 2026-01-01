@@ -363,7 +363,7 @@ class BsContext:
 
         return (islots + index % islots) % islots
 
-    def eval_bootstrap_setup(self, context, level_budget, dim1, numslots, correction_factor, maxLevelsRemaining):
+    def eval_bootstrap_setup(self, context, level_budget, dim1, numslots, correction_factor, maxMultDepthRemaining):
 
         M = context.M
         slots = M // 4 if numslots == 0 else numslots
@@ -440,7 +440,7 @@ class BsContext:
         scaleDec = 1 / pre # pre is probably for bs precision issues (https://openfhe.discourse.group/t/scaling-factor-for-bootstrap-matrices/2002)
 
         lEnc = context.L - self.paramsEnc.level_budget - 1 # todo: could be set outside to support random lRemain
-        lDec = maxLevelsRemaining + 1 # todo: could be set outside to support random lRemain
+        lDec = maxMultDepthRemaining + 1 # todo: could be set outside to support random lRemain
 
         self.m_U0hatTPreFFT = self.eval_coeffs_to_slots_precompute(self.logslot, level_budget, dim1, scaleEnc, lEnc, context)
         self.m_U0PreFFT = self.eval_slots_to_coeffs_precompute(self.logslot, level_budget, dim1, scaleDec, lDec, context)

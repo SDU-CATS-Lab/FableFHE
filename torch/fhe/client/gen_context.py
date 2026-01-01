@@ -5,7 +5,7 @@ import numpy as np
 
 
 def gen_contexts(
-    maxLevelsRemaining,
+    maxMultDepthRemaining,
     rotIndex_list,
     logBsSlots_list,
     logN,
@@ -23,7 +23,7 @@ def gen_contexts(
     print("Generating context")
 
     save_path_meta = "_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}.pkl".format(
-        maxLevelsRemaining,
+        maxMultDepthRemaining,
         '-'.join(map(str, logBsSlots_list)),
         '-'.join('-'.join(map(str, levelBudget)) for levelBudget in levelBudget_list),
         logN,
@@ -62,12 +62,12 @@ def gen_contexts(
         NO_BS = True
 
     if NO_BS == True:
-        depth = maxLevelsRemaining
+        depth = maxMultDepthRemaining
     else:
         max_level_budget = max(
             levelBudget_list, key=lambda level_budget: level_budget[0] + level_budget[1]
         )
-        depth = maxLevelsRemaining + openfhe.FHECKKSRNS.GetBootstrapDepth(
+        depth = maxMultDepthRemaining + openfhe.FHECKKSRNS.GetBootstrapDepth(
             max_level_budget, openfhe_secretKeyDist
         )
 
@@ -180,7 +180,7 @@ def gen_contexts(
         60,  # auxModSize of openfhe is 60 bits in default
         dnum,
         levelBudget_list,
-        maxLevelsRemaining,
+        maxMultDepthRemaining,
         moduliQ,
         moduliP,
         rootsQ,

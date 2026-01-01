@@ -9,7 +9,7 @@ import torch.fhe.utils as utils
 
 DATA_DIR = os.environ["DATA_DIR"]
 
-maxLevelsRemaining = 3
+maxMultDepthRemaining = 3
 logBsSlots_list = [12]
 logN = 14
 dnum = 3
@@ -21,7 +21,7 @@ path = DATA_DIR
 secretKeyDist = "UNIFORM_TERNARY"  # "SPARSE_TERNARY"  "UNIFORM_TERNARY"
 device = "cuda"  # "cuda" # "cpu"
 
-maxLevelsRemaining = 11
+maxMultDepthRemaining = 11
 logBsSlots_list = [14]
 logN = 16
 dnum = 6
@@ -35,7 +35,7 @@ device = "cuda"  # "cuda" # "cpu"
 config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, COUNT_OPS=True)
 rot_list = []
 cryptoContext, openfhe_context = utils.try_load_context(
-    int(maxLevelsRemaining),
+    int(maxMultDepthRemaining),
     rot_list,
     logBsSlots_list,
     int(logN),

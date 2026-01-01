@@ -15,7 +15,7 @@ def print_failed(message):
 
 
 def test_homoaddtime(
-        maxLevelsRemaining=3,
+        maxMultDepthRemaining=3,
         appRotIndex_list=[-1],
         logBsSlots_list=[12],
         logN=14,
@@ -31,7 +31,7 @@ def test_homoaddtime(
         raise ValueError(f"Directory {DATA_DIR} does not exist!")
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
     logBsSlots = logBsSlots_list[0]
@@ -49,7 +49,7 @@ def test_homoaddtime(
 
 
 def switch_context_example(
-        maxLevelsRemaining=3,
+        maxMultDepthRemaining=3,
         appRotIndex_list=[-1],
         logBsSlots_list=[12],
         logN=14,
@@ -65,7 +65,7 @@ def switch_context_example(
         raise ValueError(f"Directory {DATA_DIR} does not exist!")
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
     logBsSlots = logBsSlots_list[0]
@@ -106,7 +106,7 @@ def switch_context_example(
         print_failed("compare_cpufhe_ct_with_openfhe Test failed!")
 
 def app_without_bs_example_debug_cpu(
-        maxLevelsRemaining=3,
+        maxMultDepthRemaining=3,
         appRotIndex_list=[-1],
         logBsSlots_list=[12],
         logN=14,
@@ -124,7 +124,7 @@ def app_without_bs_example_debug_cpu(
 
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -196,7 +196,7 @@ def app_without_bs_example_debug_cpu(
 
 
 def app_without_bs_example_debug(
-        maxLevelsRemaining=5,
+        maxMultDepthRemaining=5,
         appRotIndex_list = [-1, 2, -4, 5],
         logBsSlots_list=None,
         logN=14,
@@ -211,7 +211,7 @@ def app_without_bs_example_debug(
 
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -238,7 +238,7 @@ def app_without_bs_example_debug(
         print_failed("homo_rotate: Test failed!")
 
 def slot_conversion(
-        maxLevelsRemaining=8,
+        maxMultDepthRemaining=8,
         appRotIndex_list = [-1, 2, -4, 5],
         logBsSlots_list=None,
         logN=14,
@@ -253,7 +253,7 @@ def slot_conversion(
 
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -281,7 +281,7 @@ def slot_conversion(
 
         
 def app_example_debug(
-        maxLevelsRemaining=3,
+        maxMultDepthRemaining=3,
         appRotIndex_list = [-1, 2],
         logBsSlots_list=[12, 13],
         logN=14,
@@ -296,7 +296,7 @@ def app_example_debug(
 
     config = torch.fhe.config.Config(CHECK_CIPHER=False, PTX_TWIN=False, AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True) #eval_bootstrap and PTX_TWIN cannot pass CHECK_CIPHER
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -365,7 +365,7 @@ def app_example_debug(
 
 
 def app_example_release(
-        maxLevelsRemaining=3,
+        maxMultDepthRemaining=3,
         appRotIndex_list = [-1, 2],
         logBsSlots_list=[11, 12],
         logN=14,
@@ -381,7 +381,7 @@ def app_example_release(
 
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=AUTO_LOAD_KEYS)
     cryptoContext, openfhe_context = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -442,7 +442,7 @@ def app_example_release(
 
 
 def encode_test_case(
-        maxLevelsRemaining=6,
+        maxMultDepthRemaining=6,
         logBsSlots_list=None,
         logN=14,
         dnum=3,
@@ -455,7 +455,7 @@ def encode_test_case(
 ):
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True, SAVE_MIDDLE=True)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxLevelsRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
     cryptoContext.DIRECT_LOAD = False
@@ -579,7 +579,7 @@ def encode_test_case(
 
 
 def ct_pt_test_case(
-        maxLevelsRemaining=6,
+        maxMultDepthRemaining=6,
         logBsSlots_list=None,
         logN=14,
         dnum=3,
@@ -594,7 +594,7 @@ def ct_pt_test_case(
 
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True, PTX_TWIN = plaintext_twin)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxLevelsRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -662,7 +662,7 @@ def ct_pt_test_case(
 
 
 def double_bs_debug(
-        maxLevelsRemaining=3,
+        maxMultDepthRemaining=3,
         appRotIndex_list = [],
         logBsSlots_list=[11],
         logN=14,
@@ -677,7 +677,7 @@ def double_bs_debug(
 
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, COMPARE_WITH_OPENFHE=True)
     cryptoContext, openfhe_context, openfhe_boot_contexts = (
-        utils.try_load_context(maxLevelsRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, appRotIndex_list, logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -711,7 +711,7 @@ def double_bs_debug(
 
 
 def gen_CoeffSlots_matrix_test_case(
-        maxLevelsRemaining=1,
+        maxMultDepthRemaining=1,
         logBsSlots_list=[11],
         logN=14,
         dnum=1,
@@ -724,7 +724,7 @@ def gen_CoeffSlots_matrix_test_case(
 ):
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, SAVE_MIDDLE=False, ENCODE_BS_FFT=False)
     cryptoContext, openfhe_context= (
-        utils.try_load_context(maxLevelsRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
     # precom->m_U0hatTPreFFT = EvalCoeffsToSlotsPrecompute(cc, ksiPows, rotGroup, false, scaleEnc, lEnc);
@@ -745,7 +745,7 @@ def gen_CoeffSlots_matrix_test_case(
     # scaleDec = 1 / pre
     #
     # lEnc = cryptoContext.L - precom.paramsEnc.level_budget - 1
-    # lDec = maxLevelsRemaining + 1
+    # lDec = maxMultDepthRemaining + 1
     #
     # # note: c2s_matrix should be same as m_U0hatTPreFFT
     # # note: s2c_matrix should be same as m_U0PreFFT
@@ -807,7 +807,7 @@ def gen_CoeffSlots_matrix_test_case(
     # print(f"s2c_matrix Mean diff: {mean_diff:.5e}")
 
 def slim_bs_test_case(
-        maxLevelsRemaining=10,
+        maxMultDepthRemaining=10,
         logBsSlots_list=[10], # sparse boot is fine if computation in not done inside slim boot
         logN=15,
         dnum=3,
@@ -820,7 +820,7 @@ def slim_bs_test_case(
 ):
     # config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC = True, COMPARE_WITH_OPENFHE=True, SAVE_MIDDLE=False)
     # cryptoContext, openfhe_context, _ = (
-    #     utils.try_load_context(maxLevelsRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+    #     utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
     #                            levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
     #                            config=config))
     #
@@ -895,7 +895,7 @@ def slim_bs_test_case(
 
     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC = True, COMPARE_WITH_OPENFHE=True, SAVE_MIDDLE=False)
     cryptoContext, openfhe_context, _ = (
-        utils.try_load_context(maxLevelsRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+        utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
 
@@ -906,7 +906,7 @@ def slim_bs_test_case(
 
     # add a mult
     # note: there should be at least two limbs before go into bootstrap, should be more if we need to do computations under coeff domain
-    cipher_level = cryptoContext.L - (maxLevelsRemaining + 1 + 4)  # fixme: poor work around here, since `eval_slots_to_coeffs_precompute` cant be accessed outside now
+    cipher_level = cryptoContext.L - (maxMultDepthRemaining + 1 + 4)  # fixme: poor work around here, since `eval_slots_to_coeffs_precompute` cant be accessed outside now
     cipher, cipher_openfhe = openfhe_context.encrypt(x, device, 1, cipher_level, Nh)
     cipher.slots = encode_slots
 
@@ -943,7 +943,7 @@ def slim_bs_test_case(
 
 # # todo: to be supported, need to comment S2C in eval_slim_bs currently
 # def hybrid_bs_test_case(
-#         maxLevelsRemaining=6,
+#         maxMultDepthRemaining=6,
 #         logBsSlots_list=[13], #should be `logN -1` if you are not familiar with `encoding, decoding` and `bs` procedure
 #         logN=14,
 #         dnum=3,
@@ -960,7 +960,7 @@ def slim_bs_test_case(
 #
 #     config = torch.fhe.config.Config(AUTO_LOAD_KEYS=True, AUTO_SYNC = True, COMPARE_WITH_OPENFHE=True, SAVE_MIDDLE=False)
 #     cryptoContext, openfhe_context, _ = (
-#         utils.try_load_context(maxLevelsRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
+#         utils.try_load_context(maxMultDepthRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
 #                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
 #                                config=config))
 #

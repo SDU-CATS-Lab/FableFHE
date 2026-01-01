@@ -42,7 +42,7 @@ def print_profiling_result():
 
 def profiling_single_op(
     maxMultDepthRemaining=20,
-    appRotIndex_list=[-1, 2],
+    rotIndex_list=[-1, 2],
     logBsSlots_list=[12],
     logN=16,
     dnum=3,
@@ -58,7 +58,7 @@ def profiling_single_op(
 
     cryptoContext, openfhe_context = utils.try_load_context(
         maxMultDepthRemaining,
-        appRotIndex_list,
+        rotIndex_list,
         logBsSlots_list,
         logN,
         dnum,

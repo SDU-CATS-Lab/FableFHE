@@ -354,20 +354,26 @@ class __FOR_SAVE_ONLY_Context:
             DEFAULT_EXTRA_MOD_SIZE if self.rescaleTech == "FLEXIBLEAUTOEXT" else 0
         )
         # Pre-compute scaling factors for each level (used in FLEXIBLE* scaling techniques)
-        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
+        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT" \
+            or self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
             self.scalingFactorsReal = [0.0] * self.L
-            if self.L == 1 and extraBits == 0:
+            if (self.L == 1 and extraBits == 0 and
+                (self.rescaleTech != "COMPOSITESCALINGAUTO") and (self.rescaleTech != "COMPOSITESCALINGMANUAL")):
                 # when multiplicative depth = 0, we use the scaling mod size instead of modulus size
                 # Plaintext modulus is used in EncodingParamsImpl to store the exponent p of the scaling factor
                 self.scalingFactorsReal[0] = 2**self.dcrtBits
-            elif self.L == 2 and extraBits > 0:
+            elif (self.L == 2 and extraBits > 0 and
+                (self.rescaleTech != "COMPOSITESCALINGAUTO") and (self.rescaleTech != "COMPOSITESCALINGMANUAL")):
                 # when multiplicative depth = 0, we use the scaling mod size instead of modulus size
                 # Plaintext modulus is used in EncodingParamsImpl to store the exponent p of the scaling factor
                 self.scalingFactorsReal[0] = float(self.moduliQ_scalar[self.L - 1])
                 self.scalingFactorsReal[1] = 2**self.dcrtBits
             else:
                 self.scalingFactorsReal[0] = float(self.moduliQ_scalar[self.L - 1])
-                if extraBits > 0:
+                if (self.rescaleTech == "COMPOSITESCALINGAUTO") or (self.rescaleTech == "COMPOSITESCALINGMANUAL"):
+                    for j in range(1, self.composite_degree):
+                        self.scalingFactorsReal[0] *= float(self.moduliQ_scalar[self.L - j - 1])
+                elif extraBits > 0:
                     self.scalingFactorsReal[1] = float(self.moduliQ_scalar[self.L - 2])
                 lastPresetFactor = (
                     self.scalingFactorsReal[0]
@@ -375,18 +381,29 @@ class __FOR_SAVE_ONLY_Context:
                     else self.scalingFactorsReal[1]
                 )
                 # number of levels with pre-calculated factors
-                numPresetFactors = 1 if extraBits == 0 else 2
+                numPresetFactors = 1 if extraBits == 0 or (rescaleTech == "COMPOSITESCALINGAUTO" or
+                                                                rescaleTech == "COMPOSITESCALINGMANUAL") else 2
 
                 for k in range(numPresetFactors, self.L):
-                    prevSF = self.scalingFactorsReal[k - 1]
-                    self.scalingFactorsReal[k] = (
-                        prevSF * prevSF / float(self.moduliQ_scalar[self.L - k])
-                    )
-                    ratio = self.scalingFactorsReal[k] / lastPresetFactor
-                    if ratio <= 0.5 or ratio >= 2.0:
-                        print(
-                            "FLEXIBLEAUTO cannot support this number of levels in this parameter setting. Please use FIXEDMANUAL or FIXEDAUTO instead."
+                    if self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
+                        if k % self.composite_degree == 0:
+                            prevSF = self.scalingFactorsReal[k-self.composite_degree]
+                            self.scalingFactorsReal[k] = prevSF * prevSF
+                            for j in range(0, self.composite_degree):
+                                self.scalingFactorsReal[k] /= float(self.moduliQ_scalar[self.L - k + j])
+                        else:
+                            self.scalingFactorsReal[k] = 1
+                    else:
+                        prevSF = self.scalingFactorsReal[k - 1]
+                        self.scalingFactorsReal[k] = (
+                            prevSF * prevSF / float(self.moduliQ_scalar[self.L - k])
                         )
+                        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
+                            ratio = self.scalingFactorsReal[k] / lastPresetFactor
+                            if ratio <= 0.5 or ratio >= 2.0:
+                                print(
+                                    "FLEXIBLEAUTO cannot support this number of levels in this parameter setting. Please use FIXEDMANUAL or FIXEDAUTO instead."
+                                )
 
             self.scalingFactorsRealBig = [0.0] * (self.L - 1)
             if len(self.scalingFactorsRealBig) > 0:

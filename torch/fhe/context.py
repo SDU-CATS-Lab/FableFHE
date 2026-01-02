@@ -530,7 +530,8 @@ class Context:
         if cur_limbs is None:
             cur_limbs = self.L
         lvl = self.L - cur_limbs # openfhe use `level` to do the index
-        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
+        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT" \
+            or self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
             if lvl >= len(self.scalingFactorsReal):
                 # openfhetodo: Return an error here.
                 return self.approxSF
@@ -541,7 +542,8 @@ class Context:
         if cur_limbs is None:
             cur_limbs = self.L
         l = self.L - cur_limbs
-        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
+        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT" \
+            or self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
             if l >= len(self.scalingFactorsRealBig):
                 # openfhetodo: Return an error here.
                 return self.approxSF
@@ -556,7 +558,8 @@ class Context:
         if cur_limbs is None:
             cur_limbs = 0
         l = cur_limbs
-        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
+        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT"\
+            or self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
             return float(self.moduliQ_scalar[l]) # Moduli as real
         return self.approxSF
 

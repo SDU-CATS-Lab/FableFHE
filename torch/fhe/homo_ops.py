@@ -560,7 +560,7 @@ def _homo_rescale_internal(ct, levels, cryptoContext):
 
     def _rescale_n_times(cv, levels):
         for l in range(levels):
-            cv = F.cv_drop_last_element_and_scale(cv, ct.cur_limbs, l, cryptoContext)
+            cv = F.cv_drop_last_element_and_scale(cv, ct.cur_limbs - l, l, cryptoContext)
         return cv
 
     res_cv = [_rescale_n_times(_cv, levels) for _cv in ct.cv]

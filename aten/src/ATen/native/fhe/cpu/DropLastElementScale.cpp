@@ -58,7 +58,7 @@ static void drop_last_element_scale_template(
       curr_limbs - 1,
       param_degree);
 
-  int start_op2_idx = (level - curr_limbs + l) * (level - 1);
+  int start_op2_idx = (level - curr_limbs) * (level - 1);
 
   const_mult_batch_(
       to_ptr,

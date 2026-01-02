@@ -24,7 +24,7 @@ def adjust_ciphertext(ciphertext, correction, L0, cryptoContext):
     rescale_tech = cryptoContext.rescaleTech
 
     if rescale_tech == "FLEXIBLEAUTO" or rescale_tech == "FLEXIBLEAUTOEXT":
-        lvl = 0 if rescale_tech == "FLEXIBLEAUTO" else 1
+        lvl = 0 if rescale_tech != "FLEXIBLEAUTOEXT" else 1
         if cryptoContext.L != L0:
             # Print error message and raise an exception to stop the program
             print("cryptoContext.L != L0")

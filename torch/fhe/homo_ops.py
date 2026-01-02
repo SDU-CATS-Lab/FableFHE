@@ -37,6 +37,8 @@ def _adjust_levels(ct1, ct2, cryptoContext):
 def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_factor, cryptoContext):
     assert cipher.cur_limbs >= target_limbs, \
         f"Assertion failed: cipher.cur_limbs = {cipher.cur_limbs}, target_limbs = {target_limbs}. "
+
+    composite_degree = cryptoContext.composite_degree
     if cipher.cur_limbs == target_limbs:
         if cipher.noise_deg < target_noise_deg:
             return _eval_mult_core(cipher, 1.0, cryptoContext)
@@ -50,9 +52,11 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
             scf2 = target_scaling_factor
             scf = cryptoContext.GetScalingFactorReal(cipher.cur_limbs)
             q1 = cryptoContext.GetModReduceFactor(cipher.cur_limbs - 1)
+            for j in range(1, composite_degree):
+                q1 *= cryptoContext.GetModReduceFactor(cipher.cur_limbs - j - 1)
             cipher = _eval_mult_core(cipher, scf2 / scf1 * q1 / scf, cryptoContext)
-            cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
-            if cipher.cur_limbs > target_limbs:
+            cipher = _homo_rescale_internal(cipher, composite_degree, cryptoContext)
+            if cipher.cur_limbs > target_limbs: # todo: to be checked
                 cipher = _drop_last_elements(
                     cipher,
                     cipher.cur_limbs - target_limbs,
@@ -65,40 +69,42 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
             # if both degree 1, mul the higher to a factor, then drop, then rescale
             # interesting, here we can do drop first...
             scf1 = cipher.scaling_factor
-            scf2 = cryptoContext.GetScalingFactorRealBig(target_limbs + 1)
+            scf2 = cryptoContext.GetScalingFactorRealBig(target_limbs + composite_degree)
             scf = cryptoContext.GetScalingFactorReal(cipher.cur_limbs)
             cipher = _eval_mult_core(cipher, scf2 / scf1 / scf, cryptoContext)
-            if cipher.cur_limbs > target_limbs + 1:
+            if cipher.cur_limbs > target_limbs + composite_degree:
                 cipher = _drop_last_elements(
                     cipher,
-                    cipher.cur_limbs - target_limbs - 1,
+                    cipher.cur_limbs - target_limbs - composite_degree,
                     cryptoContext,
                     inplace=True,
                 )
-            cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            cipher = _homo_rescale_internal(cipher, composite_degree, cryptoContext)
             cipher.scaling_factor = target_scaling_factor
             # so the output has noise_deg 1, and the same cur_limb
         elif cipher.noise_deg == 2 and target_noise_deg == 1:
             # if ct1 has degree 2, and it is just 1 more limb, do a rescale (seems this is the case the same as fix?)
-            if cipher.cur_limbs == target_limbs + 1:
-                cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            if cipher.cur_limbs == target_limbs + composite_degree:
+                cipher = _homo_rescale_internal(cipher, composite_degree, cryptoContext)
             else:
                 # otherwise, mul the higher with scale factor, rescale, drop, rescale.
                 # the last rescale is to make sure both has degree 1
                 scf1 = cipher.scaling_factor
-                scf2 = cryptoContext.GetScalingFactorRealBig(cryptoContext.L - (cryptoContext.L - target_limbs - 1))
+                scf2 = cryptoContext.GetScalingFactorRealBig(cryptoContext.L - (cryptoContext.L - target_limbs - composite_degree))
                 scf = cryptoContext.GetScalingFactorReal(cipher.cur_limbs)
                 q1 = cryptoContext.GetModReduceFactor(cipher.cur_limbs - 1)
+                for j in range(1, composite_degree):
+                    q1 *= cryptoContext.GetModReduceFactor(cipher.cur_limbs - j - 1)
                 cipher = _eval_mult_core(cipher, scf2 / scf1 * q1 / scf, cryptoContext)
-                cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
-                if cipher.cur_limbs > target_limbs + 1:
+                cipher = _homo_rescale_internal(cipher, composite_degree, cryptoContext)
+                if cipher.cur_limbs > target_limbs + 2*composite_degree:
                     cipher = _drop_last_elements(
                         cipher,
-                        cipher.cur_limbs - target_limbs - 1,
+                        cipher.cur_limbs - target_limbs - 2 * composite_degree,
                         cryptoContext,
                         inplace=True,
                     )
-                cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+                cipher = _homo_rescale_internal(cipher, composite_degree, cryptoContext)
                 cipher.scaling_factor = target_scaling_factor
         elif cipher.noise_deg == 1 and target_noise_deg == 2:
             # if the higher has a lower degree, mul it with the factor, and then drop
@@ -211,9 +217,9 @@ def _adjust_for_mult(ct1: Cipher, ct2: Cipher, cryptoContext):
         # inline `AdjustLevelsAndDepthToOneInPlace` in ckksrns-leveledshe.cpp as following
         rct1, rct2 = _adjust_levels_and_depth(ct1, ct2, cryptoContext)
         if rct1.noise_deg == 2:
-            rct1 = _homo_rescale_internal(rct1, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            rct1 = _homo_rescale_internal(rct1, cryptoContext.composite_degree, cryptoContext)
         if rct2.noise_deg == 2:  # if rct1's noise_deg is 1, so is rct2
-            rct2 = _homo_rescale_internal(rct2, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            rct2 = _homo_rescale_internal(rct2, cryptoContext.composite_degree, cryptoContext)
     return rct1, rct2
 
 
@@ -240,11 +246,15 @@ def _get_element_for_eval_add_or_sub(constant, cur_limbs, noise_deg, cryptoConte
     # Compute approxFactor to avoid overflow issues
     log_approx = 0
     res = math.fabs(constant * sc_factor)
+    if cryptoContext.rescaleTech == "COMPOSITESCALINGAUTO" or cryptoContext.rescaleTech == "COMPOSITESCALINGMANUAL":
+        res = max(res, math.fabs(sc_factor))
+
     if res > 0:
         log_sf = int(math.ceil(math.log2(res)))
         log_valid = min(log_sf, LargeScalingFactorConstants.MAX_BITS_IN_WORD.value)
         log_approx = log_sf - log_valid
 
+    log_approx_cp = log_approx
     approx_factor = float(pow(2, log_approx))
     sc_constant = int(constant * sc_factor / approx_factor + 0.5)
 
@@ -271,9 +281,40 @@ def _get_element_for_eval_add_or_sub(constant, cur_limbs, noise_deg, cryptoConte
     if cryptoContext.rescaleTech == "FLEXIBLEAUTOEXT" and cur_limbs == cryptoContext.L:
         return crt_constant
 
-    # Final scaling factor adjustments
-    int_sc_factor = int(sc_factor + 0.5)
-    crt_sc_factor = cur_limbs * [int_sc_factor]
+    if (cryptoContext.rescaleTech =="COMPOSITESCALINGAUTO" or cryptoContext.rescaleTech=="COMPOSITESCALINGMANUAL"):
+        logSF_cp = math.ceil(math.log2(res))
+        if logSF_cp < 64:
+            int_sc_factor = int(sc_factor + 0.5)
+            crt_sc_factor = cur_limbs * [int_sc_factor]
+            for i in range(1, noise_deg):
+                crt_constant = _crt_mult(crt_constant,crt_sc_factor,cryptoContext.moduliQ_scalar)
+        else:
+            # Multiply scFactor in two steps: scFactor / approxFactor and then approxFactor
+            int_sc_factor = int(sc_factor / approx_factor + 0.5)
+            crt_sc_factor = cur_limbs * [int_sc_factor]
+            for i in range(1, noise_deg):
+                crt_constant = _crt_mult(crt_constant, crt_sc_factor, cryptoContext.moduliQ_scalar)
+            if log_approx_cp >0:
+                log_step = log_approx_cp \
+                    if log_approx_cp <= LargeScalingFactorConstants.MAX_LOG_STEP.value \
+                    else LargeScalingFactorConstants.MAX_LOG_STEP.value
+                int_step = 2**log_step
+                crt_approx = cur_limbs * [int_step]
+                log_approx_cp-=log_step
+                while log_approx_cp>0:
+                    log_step = log_approx_cp \
+                        if log_approx_cp <= LargeScalingFactorConstants.MAX_LOG_STEP.value \
+                        else LargeScalingFactorConstants.MAX_LOG_STEP.value
+                    int_step = 2**log_step
+                    crt_sf = cur_limbs * [int_step]
+                    crt_approx = _crt_mult(crt_approx, crt_sf, cryptoContext.moduliQ_scalar)
+                    log_approx_cp-=log_step
+            for i in range(1, noise_deg):
+                crt_constant = _crt_mult(crt_constant, crt_approx, cryptoContext.moduliQ_scalar)
+    else:
+        # Final scaling factor adjustments
+        int_sc_factor = int(sc_factor + 0.5)
+        crt_sc_factor = cur_limbs * [int_sc_factor]
 
     for i in range(1, noise_deg):
         crt_constant = _crt_mult(crt_constant, crt_sc_factor, cryptoContext.moduliQ_scalar)
@@ -494,7 +535,7 @@ def _adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_factor, cr
         f"Assertion failed: (cipher.cur_limbs - cipher.noise_deg) = {cipher.cur_limbs - cipher.noise_deg}, " \
         f"(target_limbs - target_noise_deg) = {target_limbs - target_noise_deg}. " \
         "cipher.cur_limbs - cipher.noise_deg should be greater than or equal to target_limbs - target_noise_deg."
-    if cryptoContext.rescaleTech == "FLEXIBLEAUTO":
+    if cryptoContext.rescaleTech == "FLEXIBLEAUTO" or cryptoContext.rescaleTech == "COMPOSITESCALINGAUTO":
         return _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_factor, cryptoContext)
     elif cryptoContext.rescaleTech == "FIXEDAUTO":
         return _fixauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_factor, cryptoContext)

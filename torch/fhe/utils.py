@@ -125,7 +125,12 @@ def try_load_context(
     dcrtBits = md.basic_config.dcrtBits
     firstMod = md.basic_config.firstMod
     rescaleTech = md.basic_config.rescaleTech
-
+    register_word_size = 64
+    composite_degree = 1
+    if rescaleTech =="COMPOSITESCALINGAUTO":
+        register_word_size = md.basic_config.register_word_size
+    elif rescaleTech == "COMPOSITESCALINGFIXEDMANUAL":
+        composite_degree = md.basic_config.composite_degree
 
     NO_BS=False
     if logBsSlots_list is None or logBsSlots_list == []:
@@ -184,6 +189,8 @@ def try_load_context(
             logBsSlots_list=logBsSlots_list,
             logN=logN,
             dnum=dnum,
+            register_word_size=register_word_size,
+            composite_degree=composite_degree,
             dcrtBits=dcrtBits,
             firstMod=firstMod,
             levelBudget_list=levelBudget_list,

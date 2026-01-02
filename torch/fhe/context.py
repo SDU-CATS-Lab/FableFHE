@@ -32,6 +32,8 @@ def parse_content_map(gpufhe_content_map, device, config):
     logBsSlots_list = get_item("logBsSlots_list", gpufhe_content_map)
     specialMod = get_item("specialMod", gpufhe_content_map)
     rescaleTech = get_item("rescaleTech", gpufhe_content_map)
+    register_word_size = get_item("register_word_size", gpufhe_content_map)
+    composite_degree = get_item("composite_degree", gpufhe_content_map)
     firstMod = get_item("firstMod", gpufhe_content_map)
     dcrtBits = get_item("dcrtBits", gpufhe_content_map)
     max_num_moduli = get_item("max_num_moduli", gpufhe_content_map)
@@ -175,6 +177,8 @@ def parse_content_map(gpufhe_content_map, device, config):
         logBsSlots_list,
         specialMod,
         rescaleTech,
+        register_word_size,
+        composite_degree,
         firstMod,
         dcrtBits,
         max_num_moduli,
@@ -253,6 +257,8 @@ class Context:
         logBsSlots_list,
         auxModSize,
         rescaleTech,
+        register_word_size,
+        composite_degree,
         firstMod,
         dcrtBits,
         max_num_moduli,
@@ -333,6 +339,8 @@ class Context:
         self.logBsSlots_list = logBsSlots_list
         self.auxModSize = auxModSize
         self.rescaleTech = rescaleTech
+        self.register_word_size = register_word_size
+        self.composite_degree = composite_degree
         self.firstMod = firstMod
         self.dcrtBits = dcrtBits
         self.max_num_moduli = max_num_moduli
@@ -443,6 +451,8 @@ class Context:
             self.logBsSlots_list,
             self.auxModSize,
             self.rescaleTech,
+            self.register_word_size,
+            self.composite_degree,
             self.firstMod,
             self.dcrtBits,
             self.max_num_moduli,
@@ -569,6 +579,8 @@ class Context:
         s.append(f"{'logBsSlots:':20} {self.logBsSlots_list}")
         s.append(f"{'N:':20} {self.N}")
         s.append(f"{'dnum:':20} {self.dnum}")
+        s.append(f"{'register_word_size:':20} {self.register_word_size}")
+        s.append(f"{'composite_degree:':20} {self.composite_degree}")
         s.append(f"{'firstMod:':20} {self.firstMod}")
         s.append(f"{'dcrtBits:':20} {self.dcrtBits}")
         s.append(f"{'K:':20} {self.K}")

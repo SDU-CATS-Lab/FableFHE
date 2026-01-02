@@ -10,6 +10,8 @@ class __FOR_SAVE_ONLY_Context:
         self,
         logN,
         logBsSlots_list,
+        register_word_size,
+        composite_degree,
         firstMod,
         dcrtBits,
         specialMod,
@@ -41,6 +43,8 @@ class __FOR_SAVE_ONLY_Context:
         self.specialMod = specialMod
 
         self.logN = logN
+        self.register_word_size = register_word_size
+        self.composite_degree = composite_degree
         self.firstMod = firstMod
         self.dcrtBits = dcrtBits
         self.L = int(L)

@@ -10,6 +10,8 @@ def gen_contexts(
     logBsSlots_list,
     logN,
     dnum,
+    register_word_size,
+    composite_degree,
     dcrtBits,
     firstMod,
     levelBudget_list,
@@ -175,6 +177,8 @@ def gen_contexts(
     gpufhe_context = Context.__FOR_SAVE_ONLY_Context(
         logN,
         logBsSlots_list,
+        register_word_size,
+        composite_degree,
         firstMod,
         dcrtBits,
         60,  # auxModSize of openfhe is 60 bits in default

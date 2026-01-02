@@ -539,7 +539,7 @@ def homo_sub(in0, in1, cryptoContext):
 @decorator_factory
 def homo_rescale(ct, levels, cryptoContext):
     if cryptoContext.rescaleTech == "FIXEDMANUAL":
-        if ct.noise_deg - levels == 1:
+        if ct.noise_deg - levels//cryptoContext.composite_degree == 1:
             return _homo_rescale_internal(ct, levels, cryptoContext)
         else:
             warnings.warn(f"Rescaling should not put here. Current ct.noise_deg: {ct.noise_deg}.", Warning)
@@ -552,9 +552,9 @@ def homo_rescale(ct, levels, cryptoContext):
 
 
 def _homo_rescale_internal(ct, levels, cryptoContext):
-    assert levels in (0, 1), f"input level = {levels}, only support 0 or 1"
+    # assert levels in (0, 1), f"input level = {levels}, only support 0 or 1" # deprecated for composite rescale
     assert ct.cur_limbs-levels > 0, "there aren't enough limbs to be rescaled"
-    assert ct.noise_deg-levels >= 1, f"ct.noise_deg = {ct.noise_deg}, rescaled levels = {levels}, there aren't enough noise_deg to be rescaled"
+    assert ct.noise_deg-levels//cryptoContext.composite_degree >= 1, f"ct.noise_deg = {ct.noise_deg}, rescaled levels = {levels//cryptoContext.composite_degree}, there aren't enough noise_deg to be rescaled"
     if levels == 0:
         return ct.deep_copy()
 
@@ -576,7 +576,7 @@ def _homo_rescale_internal(ct, levels, cryptoContext):
         res_cv,
         cur_limbs=ct.cur_limbs - levels,
         scaling_factor=scFactor,
-        noise_deg=ct.noise_deg - levels,
+        noise_deg=ct.noise_deg - levels//cryptoContext.composite_degree,
     )
 
 @decorator_factory
@@ -605,7 +605,7 @@ def homo_mul(in0, in1, cryptoContext):
 @decorator_factory
 def homo_square(in0, cryptoContext):
     if cryptoContext.rescaleTech != "FIXEDMANUAL" and in0.noise_deg != 1:
-        in0 = _homo_rescale_internal(in0, 1, cryptoContext)
+        in0 = _homo_rescale_internal(in0, cryptoContext.composite_degree, cryptoContext)
     res = _cipher_square(in0, cryptoContext)
     tmp = res.cipher_like(
         F.cv_keyswitch(
@@ -647,7 +647,7 @@ def homo_mul_scalar_int(in0, scalar, cryptoContext):
 @decorator_factory
 def homo_mul_scalar_double(in0, cnst, cryptoContext):
     if cryptoContext.rescaleTech != "FIXEDMANUAL" and in0.noise_deg == 2:
-        in0 = _homo_rescale_internal(in0, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        in0 = _homo_rescale_internal(in0, cryptoContext.composite_degree, cryptoContext)
     return _eval_mult_core(in0, cnst, cryptoContext)
 
 
@@ -918,6 +918,10 @@ def encode(
     cryptoContext
 ):
     if isinstance(x, list) or isinstance(x, np.ndarray):
+        assert ((cryptoContext.rescaleTech == "COMPOSITESCALINGMANUAL" # only check during generating encode middles
+                 or cryptoContext.rescaleTech == "COMPOSITESCALINGAUTO")
+                and math.ceil(math.log2(math.fabs(cryptoContext.GetScalingFactorReal(cur_limbs)))) > 64), \
+            "`Support the case powP > 2^64` in `MakeAuxPlaintext` is not supported yet."
         if isinstance(x, np.ndarray):
             x = x.tolist()
         middle_value = pre_encode(x, slots, cryptoContext)

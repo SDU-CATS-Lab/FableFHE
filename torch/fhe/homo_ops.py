@@ -42,7 +42,7 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
             return _eval_mult_core(cipher, 1.0, cryptoContext)
         else:
             return cipher.shallow_copy()
-    else:  # cur_limbs > target_limbs
+    else:  # cur_limbs > target_limbs, cur_level < target_level(openfhe)
         if cipher.noise_deg == 2 and target_noise_deg == 2:
             # if both degree 2, mul the higher to a factor, then rescale, then drop
             # interesting, ct1 actually has a noise_deg == 2, but can still do a rescale
@@ -79,7 +79,7 @@ def _flexauto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_f
             cipher.scaling_factor = target_scaling_factor
             # so the output has noise_deg 1, and the same cur_limb
         elif cipher.noise_deg == 2 and target_noise_deg == 1:
-            # if ct1 has degree 2, and it is just 1 more limb, do a rescale (seems this is the case the smae as fix?)
+            # if ct1 has degree 2, and it is just 1 more limb, do a rescale (seems this is the case the same as fix?)
             if cipher.cur_limbs == target_limbs + 1:
                 cipher = _homo_rescale_internal(cipher, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
             else:

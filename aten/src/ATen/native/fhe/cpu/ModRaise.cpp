@@ -13,7 +13,7 @@
 
 namespace at::native {
 
-static void switch_modulus_template(
+static void mod_raise_template(
     Tensor& res,
     const Tensor& in,
     int64_t N,
@@ -68,7 +68,7 @@ Tensor mod_raise_cpu(
     const Tensor& barret_k) {
   Tensor out = at::empty_like(res).resize_({L0 * N});
   //   out.resize_({2, (curr_limbs + alpha) * param_degree});
-  switch_modulus_template(
+  mod_raise_template(
       out,
       in,
       N,

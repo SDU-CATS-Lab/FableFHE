@@ -751,6 +751,7 @@ class __FOR_SAVE_ONLY_Context:
                 self.BsContext_map[str(logBsSlots)] = BsContext(
                     self.N,
                     logBsSlots,
+                    self.composite_degree,
                     0,
                     self.secretKeyDist,
                     boot_cnst_map[str(logBsSlots)]
@@ -763,6 +764,12 @@ class __FOR_SAVE_ONLY_Context:
         NO_BS = False
         if logBsSlots_list[0] == 0 and levelBudget_list == [[0, 0]]:
             NO_BS = True
+
+        self.qjProduct = None
+        self.qj = None
+        self.qhat_modqj = None
+        self.qhat_inv_modqj = None
+        self.qjProductD = None
 
         # BsContextMembers_dict = {}
         if NO_BS == False:
@@ -784,6 +791,44 @@ class __FOR_SAVE_ONLY_Context:
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i])):
                         self.encode_values["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i][j]
+
+
+            if self.composite_degree>1:
+                # qj = moduliQ[:composite_degree] as Python ints (uint64)
+                self.qj = [0] * composite_degree
+                for j in range(composite_degree):
+                    self.qj[j] = self.moduliQ_scalar[j]
+
+                self.qhat_modqj = [0] * composite_degree
+                self.qhat_modqj[0] = self.qj[1] % self.qj[0]  # todo: do not use %
+                self.qhat_modqj[1] = self.qj[0] % self.qj[1]  # todo: do not use %
+
+                self.qhat_inv_modqj = [0] * composite_degree
+                for d in range(2, composite_degree):
+                    for j in range(d):
+                        self.qhat_modqj[j] = (self.qj[d] * self.qhat_modqj[j]) % self.qj[j]  # todo: do not use % and *
+                    self.qhat_modqj[d] = (self.qj[1] * self.qj[0]) % self.qj[d]  # todo: do not use % and *
+                    for j in range(2, d):
+                        self.qhat_modqj[d] = (self.qj[j] * self.qhat_modqj[d]) % self.qj[d]  # todo: do not use % and *
+
+                for j in range(composite_degree):
+                    self.qhat_inv_modqj[j] = self.invMod(self.qhat_modqj[j], self.qj[j])  # todo: do we have modinv
+
+                self.qjProduct = 1
+                for v in self.qj[1:]:  # assert len(qj) >= 2, i.e. called only when composite_degree >= 2
+                    self.qjProduct *= v
+
+                self.qjProductD=[1]*composite_degree
+                for k in range(composite_degree):
+                    for d in range(composite_degree):
+                        if (k != d):
+                            self.qjProductD[k] *= self.qj[d]
+
+                self.qj = np.array(self.qj, dtype=np.uint64)
+                self.qhat_modqj = np.array(self.qhat_modqj, dtype=np.uint64)
+                self.qhat_inv_modqj = np.array(self.qhat_inv_modqj, dtype=np.uint64)
+                self.qjProductD = np.array(self.qjProductD, dtype=np.uint64)
+
 
         self.BsContext_map = None
 

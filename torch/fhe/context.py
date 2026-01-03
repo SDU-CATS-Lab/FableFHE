@@ -84,6 +84,12 @@ def parse_content_map(gpufhe_content_map, device, config):
     QbarretKplusPbarretK_map = get_item("QbarretKplusPbarretK_map", gpufhe_content_map)
     QbarretRatioplusPbarretRatio_map = get_item("QbarretRatioplusPbarretRatio_map", gpufhe_content_map)
 
+    qjProduct = get_item("qjProduct", gpufhe_content_map)
+    qj = get_item("qj", gpufhe_content_map)
+    qhat_modqj = get_item("qhat_modqj", gpufhe_content_map)
+    qhat_inv_modqj = get_item("qhat_inv_modqj", gpufhe_content_map)
+    qjProductD = get_item("qjProductD", gpufhe_content_map)
+
     encode_params_ksiPows = get_item("encode_params_ksiPows", gpufhe_content_map)
     encode_params_rotGroup = get_item("encode_params_rotGroup", gpufhe_content_map)
     encode_bitrev_indices = get_item("encode_bitrev_indices", gpufhe_content_map)
@@ -127,6 +133,16 @@ def parse_content_map(gpufhe_content_map, device, config):
     for key, value in encode_bitrev_indices.items():
         encode_bitrev_indices[key] = torch.tensor(value, dtype=torch.uint32)
 
+    if composite_degree > 1:
+        qj = torch.tensor(qj, dtype=torch.uint64)
+        qhat_modqj = torch.tensor(qhat_modqj, dtype=torch.uint64)
+        qhat_inv_modqj = torch.tensor(qhat_inv_modqj, dtype=torch.uint64)
+        qjProductD = torch.tensor(qjProductD, dtype=torch.uint64)
+    else:
+        qj = None
+        qhat_modqj = None
+        qhat_inv_modqj = None
+        qjProductD = None
 
     for key, value in QplusP_map.items():
         QplusP_map[key] = torch.tensor(value, dtype = torch.uint64)
@@ -234,6 +250,11 @@ def parse_content_map(gpufhe_content_map, device, config):
         encode_values,
         QbarretKplusPbarretK_map,
         QbarretRatioplusPbarretRatio_map,
+        qj,
+        qhat_modqj,
+        qhat_inv_modqj,
+        qjProduct,
+        qjProductD
     )
 
 
@@ -313,7 +334,12 @@ class Context:
         encode_bitrev_indices,
         encode_values,
         QbarretKplusPbarretK_map,
-        QbarretRatioplusPbarretRatio_map
+        QbarretRatioplusPbarretRatio_map,
+        qj,
+        qhat_modqj,
+        qhat_inv_modqj,
+        qjProduct,
+        qjProductD
     ):
 
         #  self, gpufhe_content_map, config):
@@ -432,6 +458,13 @@ class Context:
             for key, value in self.precompute_auto_map.items():
                 self.precompute_auto_map[key] = value.cuda()
 
+
+        self.qj = qj
+        self.qhat_modqj = qhat_modqj
+        self.qhat_inv_modqj = qhat_inv_modqj
+        self.qjProduct = qjProduct
+        self.qjProductD = qjProductD
+
     def construct_copy(self, device):
         return Context(
             device,
@@ -507,7 +540,12 @@ class Context:
             self.encode_bitrev_indices,
             self.encode_values,
             self.QbarretKplusPbarretK_map,
-            self.QbarretRatioplusPbarretRatio_map
+            self.QbarretRatioplusPbarretRatio_map,
+            self.qj,
+            self.qhat_modqj,
+            self.qhat_inv_modqj,
+            self.qjProduct,
+            self.qjProductD
         )
 
     def cuda(self):
@@ -562,6 +600,13 @@ class Context:
             or self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
             return float(self.moduliQ_scalar[l]) # Moduli as real
         return self.approxSF
+
+    def GetBigModulus(self):
+        composite_degree = self.composite_degree
+        q_double = 1.0
+        for j in range(0, composite_degree):
+            q_double *= float(self.moduliQ_scalar[j])
+        return q_double
 
     def get_rotation_key(self, rot_index):
         if self.device == "cuda" and not self.left_rot_key_map[rot_index][0].is_cuda:

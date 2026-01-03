@@ -141,6 +141,7 @@ def gen_contexts(
             AUTOIDX_TO_ROTIDX = BsContext(
                     2**logN,
                     logBsSlots,
+                    composite_degree,
                     0,
                     openfhe_secretKeyDist,
                     None

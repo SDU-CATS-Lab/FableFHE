@@ -49,11 +49,11 @@ def test_composite_rescale(
         },
     }
     config = torch.fhe.config.Config(COMPARE_WITH_OPENFHE=True)
-    cryptoContext, openfhe_context, _ = (
+    cryptoContext, openfhe_context, openfhe_boot_contexts = (
         utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
-    encode_slots = (1 << 11)
+    encode_slots = (1 << 13)
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     y = [values[i % len(values)] for i in range(encode_slots)]
     cipher, cipher_openfhe = openfhe_context.encrypt(y, device, 1, cryptoContext.L, encode_slots)
@@ -98,6 +98,9 @@ def test_composite_rescale(
     # is_equal[4] = np.allclose(clear_result.cpu().numpy()[:], x**6*100, atol=1e-02)
     # # print(clear_result)
     # # print("rot sixfold", is_equal[4])
+
+    openfhe_boot_context = openfhe_boot_contexts[str(logBsSlots_list[0])]
+    openfhe_boot = openfhe_boot_context.cc.EvalBootstrap(cipher_openfhe)
 
     result = homo_bootstrap(cipher, cryptoContext.L, logBsSlots_list[0], levelBudget_list[0], cryptoContext)
     clear_result = openfhe_context.decrypt(result)

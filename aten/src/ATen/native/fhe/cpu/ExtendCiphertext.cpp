@@ -38,6 +38,7 @@ static void extend_ciphertext_template(
   auto res_ptr = reinterpret_cast<uint64_t*>(res.data_ptr<uint64_t>());
   auto ctxtDCRT_modq_ptr = reinterpret_cast<uint64_t*>(ctxtDCRT_modq.data_ptr<uint64_t>());
   auto temp_ptr = reinterpret_cast<uint64_t*>(temp.data_ptr<uint64_t>());
+  auto moduliQ_ptr = reinterpret_cast<uint64_t*>(moduliQ.data_ptr<uint64_t>());
 
   // TODO: YSP We should be able to use one of the DCRTPoly methods for this; If not, we can define a new method there and use it here
 
@@ -63,9 +64,9 @@ static void extend_ciphertext_template(
   for (size_t j = 0; j < composite_degree; j++){ // Only level 0(with #poly of composite_degree) ciphertext used here. Other towers ignored to make CKKS bootstrapping faster.
     for (size_t k = 0; k < composite_degree; k++){
       for (size_t n=0; n < N; n++){
-          uint64_t* ctxtDCRT_ptr = op_ptr+j*N+n;
-          uint64_t* ctxtDCRT_modq_ptr_local = ctxtDCRT_modq_ptr+k*N+n;
-          *ctxtDCRT_modq_ptr_local = *ctxtDCRT_ptr * qhat_inv_modqj[k]; // todo: do not use *
+          uint64_t* in = op_ptr+j*N+n;
+          uint64_t* res = ctxtDCRT_modq_ptr+(k*L0+j)*N+n;
+          *res = (*in * qhat_inv_modqj[k]) % moduliQ_ptr[j]; // todo: do not use * and %
       }
     }
   }
@@ -78,19 +79,21 @@ static void extend_ciphertext_template(
   switch_modulus(ctxtDCRT_modq_ptr, temp_ptr, moduliQ, 0, L0, N);
   for (size_t o=0; o<L0;o++){
       for(size_t n=0; n<N;n++){
-          uint64_t* temp_ptr_local = temp_ptr + o*N + n;
-          *temp_ptr_local = *temp_ptr_local * qjProduct; // todo: do not use *
+          uint64_t* input = temp_ptr + o*N + n;
+          uint64_t* res = temp_ptr + o*N + n;
+          *res = (*input * qjProduct) % moduliQ_ptr[o]; // todo: do not use * and %
       }
   }
 
   //=========================================================================================================
   for (size_t d =1; d < composite_degree; d++){
-    switch_modulus(ctxtDCRT_modq_ptr+(d*L0+d)*N, temp_ptr+init_element_index*L0*N, moduliQ, 0, L0, N);
+    switch_modulus(ctxtDCRT_modq_ptr+(d*L0+d)*N, temp_ptr+init_element_index*L0*N, moduliQ, d, L0, N);
     for (size_t k = 0; k < composite_degree; k++){
       if (k != d) {
         for (size_t n=0; n < N; n++){
-            uint64_t* temp_ptr_local = temp_ptr + d*L0*N + n;
-            *temp_ptr_local = *(temp_ptr_local+k*N) * qj[k]; // todo: do not use *
+            uint64_t* input = temp_ptr + k*N + n;
+            uint64_t* res = temp_ptr + (d*L0+k)*N + + n;
+            *res = (*input * qj[k]) % moduliQ_ptr[k]; // todo: do not use * and % (not so sure about moduliQ_ptr[k]
         }
       }
     }
@@ -100,25 +103,30 @@ static void extend_ciphertext_template(
 
     for (size_t j = composite_degree; j < L0; j++) {
       for (size_t n=0; n < N; n++){
-          uint64_t* value_ptr = temp.data_ptr<uint64_t>() + (init_element_index*L0+j)*N + n;
-          uint64_t* res_ptr = temp.data_ptr<uint64_t>() + (d*L0+j)*N + n;
-          *res_ptr = *value_ptr * qjProductD[d]; // todo: do not use *
+          uint64_t* input = temp_ptr + (init_element_index*L0+j)*N + n;
+          uint64_t* res = temp_ptr + (d*L0+j)*N + n;
+          __uint128_t tmp_product= static_cast<__uint128_t>(*input) * static_cast<__uint128_t>(qjProductD[d*L0+j]);
+          __uint128_t tmp_product_mod= tmp_product % static_cast<__uint128_t>(moduliQ_ptr[j]);
+          *res =static_cast<uint64_t>(tmp_product_mod); // todo: do not use *
       }
     }
 
     //=========================================================================================================
     for (size_t n=0; n < N; n++){
-      uint64_t* value_ptr = temp.data_ptr<uint64_t>() + (init_element_index*L0+d)*N + n;
-      uint64_t* res_ptr = temp.data_ptr<uint64_t>() + (d*L0+d)*N + n;
-      *res_ptr = *value_ptr * qjProductD[d]; // todo: do not use *
+      uint64_t* input = temp_ptr + (init_element_index*L0+d)*N + n;
+      uint64_t* res = temp_ptr + (d*L0+d)*N + n;
+      *res = (*input * qjProductD[d*L0+d]) % moduliQ_ptr[d]; // todo: do not use *
     }
 
     //=========================================================================================================
     //    temp[0] += temp[d];
-    for (size_t n=0; n < N; n++){
-      uint64_t* value_ptr = temp.data_ptr<uint64_t>() + (d*L0)*N + n;
-      uint64_t* res_ptr = temp.data_ptr<uint64_t>() + n;
-      *res_ptr = *value_ptr + *res_ptr; // todo: do not use +
+    for (size_t l = 0; l < L0; l++){
+        for (size_t n=0; n < N; n++){
+          uint64_t* input0 = temp_ptr + (d*L0+l)*N + n;
+          uint64_t* input1 = temp_ptr + l*N + n;
+          uint64_t* res = res_ptr + l*N + n;
+          *res = (*input0 + *input1) % moduliQ_ptr[l]; // todo: do not use +
+        }
     }
 
  }

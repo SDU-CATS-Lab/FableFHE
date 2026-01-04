@@ -818,11 +818,14 @@ class __FOR_SAVE_ONLY_Context:
                 for v in self.qj[1:]:  # assert len(qj) >= 2, i.e. called only when composite_degree >= 2
                     self.qjProduct *= v
 
-                self.qjProductD=[1]*composite_degree
-                for k in range(composite_degree):
-                    for d in range(composite_degree):
-                        if (k != d):
-                            self.qjProductD[k] *= self.qj[d]
+                self.qjProductD = [[1] * self.L for _ in range(composite_degree)]
+                for d in range(composite_degree):
+                    prod = 1
+                    for k in range(composite_degree):
+                        if k != d:
+                            prod *= self.qj[k]  # Python 大整数，安全
+                    for j in range(self.L):
+                        self.qjProductD[d][j] = prod % self.moduliQ[j]
 
                 self.qj = np.array(self.qj, dtype=np.uint64)
                 self.qhat_modqj = np.array(self.qhat_modqj, dtype=np.uint64)

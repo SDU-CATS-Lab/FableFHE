@@ -282,15 +282,15 @@ def _get_element_for_eval_add_or_sub(constant, cur_limbs, noise_deg, cryptoConte
                     crt_sf = cur_limbs * [int_step]
                     crt_approx = _crt_mult(crt_approx, crt_sf, cryptoContext.moduliQ_scalar)
                     log_approx_cp-=log_step
-            for i in range(1, noise_deg):
-                crt_constant = _crt_mult(crt_constant, crt_approx, cryptoContext.moduliQ_scalar)
+                for i in range(1, noise_deg):
+                    crt_constant = _crt_mult(crt_constant, crt_approx, cryptoContext.moduliQ_scalar)
     else:
         # Final scaling factor adjustments
         int_sc_factor = int(sc_factor + 0.5)
         crt_sc_factor = cur_limbs * [int_sc_factor]
 
-    for i in range(1, noise_deg):
-        crt_constant = _crt_mult(crt_constant, crt_sc_factor, cryptoContext.moduliQ_scalar)
+        for i in range(1, noise_deg):
+            crt_constant = _crt_mult(crt_constant, crt_sc_factor, cryptoContext.moduliQ_scalar)
 
     return crt_constant
 

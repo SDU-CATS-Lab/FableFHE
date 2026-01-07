@@ -407,10 +407,9 @@ def _cipher_mul(in0, in1, cryptoContext):
         cryptoContext.q_mu,
         in0.cur_limbs,
     )
-    scFactor = cryptoContext.GetScalingFactorReal(in0.cur_limbs)
     return in0.cipher_like(
         [bx, ax, axax],
-        scaling_factor=in0.scaling_factor * scFactor,
+        scaling_factor=in0.scaling_factor * in1.scaling_factor,
         noise_deg=in0.noise_deg + in1.noise_deg,
     )
 
@@ -438,10 +437,9 @@ def _cipher_square(in0, cryptoContext):
         cryptoContext.q_mu,
         in0.cur_limbs,
     )
-    scFactor = cryptoContext.GetScalingFactorReal(in0.cur_limbs)
     return in0.cipher_like(
         [bx, ax, axax],
-        scaling_factor=in0.scaling_factor * scFactor,
+        scaling_factor=in0.scaling_factor * in0.scaling_factor,
         noise_deg=in0.noise_deg + in0.noise_deg,
     )
 

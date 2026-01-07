@@ -772,7 +772,8 @@ def homo_mul_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
             # cipher.cur_limbs != plaintext.cur_limbs # to support requirement for bootstrapping with different remaining limbs
             # or
             cipher.noise_deg != plaintext.noise_deg
-            or cipher.scaling_factor != plaintext.scaling_factor
+            # or cipher.scaling_factor != plaintext.scaling_factor
+            or (abs(1-cipher.scaling_factor/plaintext.scaling_factor)>1e-8)  # to avoid precision issue from composite rescaling
             or cipher.is_ext != plaintext.is_ext
         ):
             raise ValueError(

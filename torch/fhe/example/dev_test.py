@@ -53,7 +53,7 @@ def test_composite_rescale(
         utils.try_load_context(meta_data, device, save_dir=save_dir,
                                config=config))
 
-    encode_slots = (1 << 13)
+    encode_slots = (1 << logBsSlots_list[0]) # use logBsSlots_list[0] for comparison with openFHE
     values = [0.111111, 0.222222, 0.333333, 0.444444, 0.555555, 0.666666, 0.777777, 0.888888]
     y = [values[i % len(values)] for i in range(encode_slots)]
     cipher, cipher_openfhe = openfhe_context.encrypt(y, device, 1, cryptoContext.L, encode_slots)
@@ -65,48 +65,60 @@ def test_composite_rescale(
     # cipher_rot_quad_openfhe = openfhe_context.cc.EvalSquare(cipher_rot_square_openfhe)
 
     is_equal = [False]*6
-    # # do some computation
-    # cipher_add = homo_ops.homo_add(cipher, cipher, cryptoContext)
-    # clear_result = openfhe_context.decrypt(cipher_add)
-    # x = np.array(y, dtype=np.float64)
-    # is_equal[0] = np.allclose(clear_result.cpu().numpy()[:], x*2, atol=1e-02)
-    # # print(clear_result)
-    # # print("cipher add", is_equal[0])
-    #
-    # cipher_rot = homo_ops.homo_rotate(cipher, 2, cryptoContext)
-    # cipher_rot_square = homo_ops.homo_mul(cipher_rot, cipher_rot, cryptoContext)
-    # rescaled_cipher_rot_square = homo_ops.force_rescale(cipher_rot_square, cryptoContext.composite_degree, cryptoContext)
-    # clear_result = openfhe_context.decrypt(cipher_rot)
-    # x = y[2:] + y[:2]
-    # x = np.array(x, dtype=np.float64)
-    # is_equal[1] = np.allclose(clear_result.cpu().numpy()[:], x, atol=1e-02)
-    # # print(clear_result)
-    # # print("rot 2", is_equal[1])
-    # clear_result = openfhe_context.decrypt(rescaled_cipher_rot_square)
-    # is_equal[2] = np.allclose(clear_result.cpu().numpy()[:], x**2, atol=1e-02)
-    # # print(clear_result)
-    # # print("rot square", is_equal[2])
-    #
-    # cipher_rot_cubic = homo_ops.homo_mul(cipher_rot, cipher_rot_square, cryptoContext)
-    # cipher_rot_cubic = homo_ops.homo_mul_scalar_double(cipher_rot_cubic, 10.0, cryptoContext)
-    # cipher_rot_sixfold = homo_ops.homo_square(cipher_rot_cubic, cryptoContext)
-    # clear_result = openfhe_context.decrypt(cipher_rot_cubic)
-    # is_equal[3] = np.allclose(clear_result.cpu().numpy()[:], x**3*10, atol=1e-02)
-    # # print(clear_result)
-    # # print("rot cubic", is_equal[3])
-    # clear_result = openfhe_context.decrypt(cipher_rot_sixfold)
-    # is_equal[4] = np.allclose(clear_result.cpu().numpy()[:], x**6*100, atol=1e-02)
-    # # print(clear_result)
-    # # print("rot sixfold", is_equal[4])
+    # do some computation
+    cipher_add = homo_ops.homo_add(cipher, cipher, cryptoContext)
+    clear_result = openfhe_context.decrypt(cipher_add)
+    x = np.array(y, dtype=np.float64)
+    is_equal[0] = np.allclose(clear_result.cpu().numpy()[:], x*2, atol=1e-02)
+    # print(clear_result)
+    # print("cipher add", is_equal[0])
+
+    cipher_rot = homo_ops.homo_rotate(cipher, 2, cryptoContext)
+    cipher_rot_square = homo_ops.homo_mul(cipher_rot, cipher_rot, cryptoContext)
+    rescaled_cipher_rot_square = homo_ops.force_rescale(cipher_rot_square, cryptoContext.composite_degree, cryptoContext)
+    clear_result = openfhe_context.decrypt(cipher_rot)
+    x = y[2:] + y[:2]
+    x = np.array(x, dtype=np.float64)
+    is_equal[1] = np.allclose(clear_result.cpu().numpy()[:], x, atol=1e-02)
+    # print(clear_result)
+    # print("rot 2", is_equal[1])
+    clear_result = openfhe_context.decrypt(rescaled_cipher_rot_square)
+    is_equal[2] = np.allclose(clear_result.cpu().numpy()[:], x**2, atol=1e-02)
+    # print(clear_result)
+    # print("rot square", is_equal[2])
+
+    cipher_rot_cubic = homo_ops.homo_mul(cipher_rot, cipher_rot_square, cryptoContext)
+    cipher_rot_cubic = homo_ops.homo_mul_scalar_double(cipher_rot_cubic, 10.0, cryptoContext)
+    cipher_rot_sixfold = homo_ops.homo_square(cipher_rot_cubic, cryptoContext)
+    clear_result = openfhe_context.decrypt(cipher_rot_cubic)
+    is_equal[3] = np.allclose(clear_result.cpu().numpy()[:], x**3*10, atol=1e-02)
+    # print(clear_result)
+    # print("rot cubic", is_equal[3])
+    clear_result = openfhe_context.decrypt(cipher_rot_sixfold)
+    is_equal[4] = np.allclose(clear_result.cpu().numpy()[:], x**6*100, atol=1e-02)
+    # print(clear_result)
+    # print("rot sixfold", is_equal[4])
+
+
+    #################################################################################
+    #################################################################################
+    #################################################################################
+
+    # to compare ciphertext result with openFHE,
+    # the #limbs should be set no greater than maxMultDepthRemaining*composite_degree
+    cipher, cipher_openfhe = openfhe_context.encrypt(y, device, 1, 8, encode_slots)
 
     openfhe_boot_context = openfhe_boot_contexts[str(logBsSlots_list[0])]
     openfhe_boot = openfhe_boot_context.cc.EvalBootstrap(cipher_openfhe)
 
     result = homo_bootstrap(cipher, cryptoContext.L, logBsSlots_list[0], levelBudget_list[0], cryptoContext)
+    is_equal[5] = utils.compare_gpufhe_ct_with_openfhe(result, openfhe_boot)
+    print("compare cipher polys is_equal ", is_equal[5])
+    golden_result = openfhe_boot_context.cc.Decrypt(openfhe_boot, openfhe_boot_context.secretKey)
+    print("golden result: boot with composite rescale ", golden_result)
     clear_result = openfhe_context.decrypt(result)
-    is_equal[5] = np.allclose(clear_result.cpu().numpy()[:], np.array(y, dtype=np.float64), atol=1e-02)
-    # print(clear_result)
-    # print("boot", is_equal[5])
+    print("our result: boot with composite rescale ", clear_result.cpu().numpy()[:10])
+
 
     arr = np.array(is_equal, dtype=bool)
 
@@ -117,9 +129,9 @@ def test_composite_rescale(
     if cnt ==0:
         print("Test passed")
     else:
-        print("Test failed")
-        print("count_false =", cnt)
-        print("idx_false =", idx)
+        print_failed("Test failed")
+        print_failed("count_false =", cnt)
+        print_failed("idx_false =", idx)
 
 
 
@@ -1454,40 +1466,40 @@ if __name__ == "__main__":
 
     test_composite_rescale()
 
-    #
-    # switch_context_example()
-    # test_homoaddtime()
-    #
-    # app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
-    #
-    # # gen_CoeffSlots_matrix_test_case()
-    # # slim_bs_test_case()
-    # slot_conversion()
-    # # # hybrid_bs_test_case() # todo: to be supported
-    #
-    # for rescaleTech in ["FLEXIBLEAUTO", "FIXEDAUTO", "FIXEDMANUAL"]:
-    #     for device in ["cuda", "cpu"]:
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, "app_without_bs_example_debug"))
-    #         app_without_bs_example_debug(rescaleTech = rescaleTech, device=device)
-    #
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, "app_example_debug"))
-    #         app_example_debug(rescaleTech = rescaleTech, device=device)
-    #
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release NOT AUTO_LOAD_KEYS'))
-    #         app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=False)
-    #
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release AUTO_LOAD_KEYS'))
-    #         app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=True)
-    #
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, 'encode_test_case'))
-    #         encode_test_case(rescaleTech=rescaleTech, device=device)
-    #
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, 'ct_pt_test_case'))
-    #         ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = False)
-    #
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, 'test_plaintext_twin'))
-    #         ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = True)
-    #
-    #         print("==========={}, {}, {}============".format(rescaleTech, device, 'double_bs_debug'))
-    #         double_bs_debug(rescaleTech = rescaleTech, device=device)
-    #         print("************************************".format(rescaleTech))
+
+    switch_context_example()
+    test_homoaddtime()
+
+    app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
+
+    # gen_CoeffSlots_matrix_test_case()
+    # slim_bs_test_case()
+    slot_conversion()
+    # # hybrid_bs_test_case() # todo: to be supported
+
+    for rescaleTech in ["FLEXIBLEAUTO", "FIXEDAUTO", "FIXEDMANUAL"]:
+        for device in ["cuda", "cpu"]:
+            print("==========={}, {}, {}============".format(rescaleTech, device, "app_without_bs_example_debug"))
+            app_without_bs_example_debug(rescaleTech = rescaleTech, device=device)
+
+            print("==========={}, {}, {}============".format(rescaleTech, device, "app_example_debug"))
+            app_example_debug(rescaleTech = rescaleTech, device=device)
+
+            print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release NOT AUTO_LOAD_KEYS'))
+            app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=False)
+
+            print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release AUTO_LOAD_KEYS'))
+            app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=True)
+
+            print("==========={}, {}, {}============".format(rescaleTech, device, 'encode_test_case'))
+            encode_test_case(rescaleTech=rescaleTech, device=device)
+
+            print("==========={}, {}, {}============".format(rescaleTech, device, 'ct_pt_test_case'))
+            ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = False)
+
+            print("==========={}, {}, {}============".format(rescaleTech, device, 'test_plaintext_twin'))
+            ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = True)
+
+            print("==========={}, {}, {}============".format(rescaleTech, device, 'double_bs_debug'))
+            double_bs_debug(rescaleTech = rescaleTech, device=device)
+            print("************************************".format(rescaleTech))

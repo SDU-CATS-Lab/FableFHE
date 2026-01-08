@@ -319,8 +319,7 @@ def mod_raise(cipher, L0, cryptoContext):
     return cipher.cipher_like(cv, L0)
 
 def extend_ciphertext(cipher, L0, cryptoContext):
-    cv = [
-        torch.extend_ciphertext(
+    cv = [        torch.extend_ciphertext(
             cryptoContext.mod_raise_out,
             cv,
             N=cryptoContext.N,

@@ -325,12 +325,10 @@ def extend_ciphertext(cipher, L0, cryptoContext):
             cv,
             N=cryptoContext.N,
             L0=L0,
-            logN=cryptoContext.logN,
             L=cryptoContext.L,
             composite_degree=cryptoContext.composite_degree,
             qjProduct=cryptoContext.qjProduct,
             qj=cryptoContext.qj,
-            qhat_modqj=cryptoContext.qhat_modqj,
             qhat_inv_modqj=cryptoContext.qhat_inv_modqj,
             qjProductD=cryptoContext.qjProductD,
             primes=cryptoContext.primes,
@@ -423,12 +421,8 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
     tmp = homo_ops.force_rescale(tmp, (tmp.noise_deg - 1) * composite_degree, cryptoContext)
     tmp = adjust_ciphertext(tmp, correction, L0, cryptoContext)
 
-    if composite_degree >1:
-        tmp = tmp.cpu()  # todo: to be removed
-        cryptoContext = cryptoContext.cpu()
+    if composite_degree > 1:
         raised = extend_ciphertext(tmp, L0, cryptoContext)
-        cryptoContext = cryptoContext.cuda()
-        raised = raised.cuda()  # todo: to be removed
     else:
         if cryptoContext.secretKey_dist == "SPARSE_ENCAPSULATE":
             raise NotImplementedError

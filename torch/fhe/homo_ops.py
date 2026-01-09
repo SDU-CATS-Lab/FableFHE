@@ -62,7 +62,7 @@ def _auto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_facto
                 raise NotImplementedError
             cipher = _eval_mult_core(cipher, cnst, cryptoContext)
             cipher = _homo_rescale_internal(cipher, composite_degree, cryptoContext)
-            if cipher.cur_limbs > target_limbs: # todo: to be checked
+            if cipher.cur_limbs > target_limbs: # cipher.cur_limbs is dynamically updated, therefore no need to minus composite_degree in the condition check as openFHE dose in `void LeveledSHECKKSRNS::AdjustLevelsAndDepthInPlace`.
                 cipher = _drop_last_elements(
                     cipher,
                     cipher.cur_limbs - target_limbs,
@@ -115,10 +115,10 @@ def _auto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_facto
                     raise NotImplementedError
                 cipher = _eval_mult_core(cipher, cnst, cryptoContext)
                 cipher = _homo_rescale_internal(cipher, composite_degree, cryptoContext)
-                if cipher.cur_limbs > target_limbs + 2*composite_degree:
+                if cipher.cur_limbs > target_limbs + composite_degree:
                     cipher = _drop_last_elements(
                         cipher,
-                        cipher.cur_limbs - target_limbs - 2 * composite_degree,
+                        cipher.cur_limbs - target_limbs - composite_degree,
                         cryptoContext,
                         inplace=True,
                     )

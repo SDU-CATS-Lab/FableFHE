@@ -430,7 +430,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
     if composite_degree > 1:
         raised = extend_ciphertext(tmp, L0, cryptoContext)
     else:
-        if cryptoContext.secretKey_dist == "SPARSE_ENCAPSULATE":
+        if cryptoContext.secretKeyDist == "SPARSE_ENCAPSULATE":
             raise NotImplementedError
         else:
             # We only use the level 0 ciphertext here. All other towers are automatically ignored to make

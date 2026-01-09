@@ -130,8 +130,8 @@ def test_composite_rescale(
         print("Test passed")
     else:
         print_failed("Test failed")
-        print_failed("count_false =", cnt)
-        print_failed("idx_false =", idx)
+        print("count_false =", cnt)
+        print("idx_false =", idx)
 
 
 

@@ -766,6 +766,8 @@ class __FOR_SAVE_ONLY_Context:
             NO_BS = True
 
         self.qjProduct = None
+        self.qjProduct_mod = None
+        self.qjProduct_psinv = None
         self.qj = None
         self.qhat_modqj = None
         self.qhat_inv_modqj = None
@@ -817,6 +819,15 @@ class __FOR_SAVE_ONLY_Context:
                 self.qjProduct = 1
                 for v in self.qj[1:]:  # assert len(qj) >= 2, i.e. called only when composite_degree >= 2
                     self.qjProduct *= v
+                
+                self.qjProduct_mod = [0] * len(self.moduliQ_scalar)
+                self.qjProduct_psinv = [0] * len(self.moduliQ_scalar)
+                for p in range(len(self.moduliQ_scalar)):
+                    m = self.moduliQ_scalar[p]
+                    a = int(self.qjProduct % m)
+                    psinv = self.shoup(a, m)
+                    self.qjProduct_mod[p] = a
+                    self.qjProduct_psinv[p] = psinv
 
                 self.qjProductD = [[1] * self.L for _ in range(composite_degree)]
                 for d in range(composite_degree):
@@ -831,6 +842,8 @@ class __FOR_SAVE_ONLY_Context:
                 self.qhat_modqj = np.array(self.qhat_modqj, dtype=np.uint64)
                 self.qhat_inv_modqj = np.array(self.qhat_inv_modqj, dtype=np.uint64)
                 self.qjProductD = np.array(self.qjProductD, dtype=np.uint64)
+                self.qjProduct_mod = np.array(self.qjProduct_mod, dtype=np.uint64)
+                self.qjProduct_psinv = np.array(self.qjProduct_psinv, dtype=np.uint64)
 
 
         self.BsContext_map = None

@@ -319,7 +319,8 @@ def mod_raise(cipher, L0, cryptoContext):
     return cipher.cipher_like(cv, L0)
 
 def extend_ciphertext(cipher, L0, cryptoContext):
-    cv = [        torch.extend_ciphertext(
+    cv = [        
+          torch.extend_ciphertext(
             cryptoContext.mod_raise_out,
             cv,
             N=cryptoContext.N,
@@ -330,6 +331,8 @@ def extend_ciphertext(cipher, L0, cryptoContext):
             qj=cryptoContext.qj,
             qhat_inv_modqj=cryptoContext.qhat_inv_modqj,
             qjProductD=cryptoContext.qjProductD,
+            qjProduct_mod=cryptoContext.qjProduct_mod,
+            qjProduct_psinv=cryptoContext.qjProduct_psinv,
             primes=cryptoContext.primes,
             inverse_power_of_roots_div_two=cryptoContext.inverse_power_of_roots_div_two,
             inverse_scaled_power_of_roots_div_two=cryptoContext.inverse_scaled_power_of_roots_div_two,

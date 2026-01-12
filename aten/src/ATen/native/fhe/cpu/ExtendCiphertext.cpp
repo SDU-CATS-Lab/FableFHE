@@ -26,6 +26,8 @@ static void extend_ciphertext_template(
     uint64_t* qj,
     uint64_t* qhat_inv_modqj,
     uint64_t* qjProductD,
+    const Tensor& qjProduct_mod,
+    const Tensor& qjProduct_psinv,
     const Tensor& moduliQ,
     const Tensor& inverse_power_of_roots_div_two,
     const Tensor& inverse_scaled_power_of_roots_div_two,
@@ -73,13 +75,26 @@ static void extend_ciphertext_template(
   //        el *= qjProduct;
   //    }
   switch_modulus(ctxtDCRT_modq_ptr, temp_ptr, moduliQ, 0, L0, N);
-  for (size_t o=0; o<L0;o++){
-      for(size_t n=0; n<N;n++){
-          uint64_t* input = temp_ptr + o*N + n;
-          uint64_t* res = temp_ptr + o*N + n;
-          *res = (*input * qjProduct) % moduliQ_ptr[o]; // todo: do not use * and %
-      }
-  }
+
+  const_mult_batch_(
+    temp_ptr,
+    qjProduct_mod,
+    qjProduct_psinv,
+    0,
+    L0,
+    0,
+    0,
+    N,
+    temp_ptr,
+    moduliQ
+    );
+  // for (size_t o=0; o<L0;o++){
+  //     for(size_t n=0; n<N;n++){
+  //         uint64_t* input = temp_ptr + o*N + n;
+  //         uint64_t* res = temp_ptr + o*N + n;
+  //         *res = (*input * qjProduct) % moduliQ_ptr[o]; // todo: do not use * and %
+  //     }
+  // }
 
   for (size_t d =1; d < composite_degree; d++){
     switch_modulus(ctxtDCRT_modq_ptr+(d*L0+d)*N, temp_ptr+init_element_index*L0*N, moduliQ, d, L0, N);
@@ -142,6 +157,8 @@ Tensor extend_ciphertext_cpu(
     const Tensor& qj,
     const Tensor& qhat_inv_modqj,
     const Tensor& qjProductD,
+    const Tensor& qjProduct_mod, 
+    const Tensor& qjProduct_psinv,
     const Tensor& moduliQ,
     const Tensor& inverse_power_of_roots_div_two,
     const Tensor& inverse_scaled_power_of_roots_div_two,
@@ -170,6 +187,8 @@ Tensor extend_ciphertext_cpu(
       qj_ptr,
       qhat_inv_modqj_ptr,
       qjProductD_ptr,
+      qjProduct_mod,
+      qjProduct_psinv,
       moduliQ,
       inverse_power_of_roots_div_two,
       inverse_scaled_power_of_roots_div_two,

@@ -89,6 +89,8 @@ def parse_content_map(gpufhe_content_map, device, config):
     qhat_modqj = get_item("qhat_modqj", gpufhe_content_map)
     qhat_inv_modqj = get_item("qhat_inv_modqj", gpufhe_content_map)
     qjProductD = get_item("qjProductD", gpufhe_content_map)
+    qjProduct_mod = get_item("qjProduct_mod", gpufhe_content_map)
+    qjProduct_psinv = get_item("qjProduct_psinv", gpufhe_content_map)
 
     encode_params_ksiPows = get_item("encode_params_ksiPows", gpufhe_content_map)
     encode_params_rotGroup = get_item("encode_params_rotGroup", gpufhe_content_map)
@@ -138,11 +140,15 @@ def parse_content_map(gpufhe_content_map, device, config):
         qhat_modqj = torch.tensor(qhat_modqj, dtype=torch.uint64)
         qhat_inv_modqj = torch.tensor(qhat_inv_modqj, dtype=torch.uint64)
         qjProductD = torch.tensor(qjProductD, dtype=torch.uint64)
+        qjProduct_mod = torch.tensor(qjProduct_mod, dtype=torch.uint64)
+        qjProduct_psinv = torch.tensor(qjProduct_psinv, dtype=torch.uint64)
     else:
         qj = None
         qhat_modqj = None
         qhat_inv_modqj = None
         qjProductD = None
+        qjProduct_mod = None
+        qjProduct_psinv = None
 
     for key, value in QplusP_map.items():
         QplusP_map[key] = torch.tensor(value, dtype = torch.uint64)
@@ -254,7 +260,9 @@ def parse_content_map(gpufhe_content_map, device, config):
         qhat_modqj,
         qhat_inv_modqj,
         qjProduct,
-        qjProductD
+        qjProductD,
+        qjProduct_mod,
+        qjProduct_psinv
     )
 
 
@@ -339,7 +347,9 @@ class Context:
         qhat_modqj,
         qhat_inv_modqj,
         qjProduct,
-        qjProductD
+        qjProductD,
+        qjProduct_mod,
+        qjProduct_psinv
     ):
 
         #  self, gpufhe_content_map, config):
@@ -459,11 +469,13 @@ class Context:
                 self.precompute_auto_map[key] = value.cuda()
 
 
-        self.qj = qj
-        self.qhat_modqj = qhat_modqj
-        self.qhat_inv_modqj = qhat_inv_modqj
+        self.qj = qj.clone().to(device)
+        self.qhat_modqj = qhat_modqj.clone().to(device)
+        self.qhat_inv_modqj = qhat_inv_modqj.clone().to(device)
         self.qjProduct = qjProduct
-        self.qjProductD = qjProductD
+        self.qjProductD = qjProductD.clone().to(device)
+        self.qjProduct_mod = qjProduct_mod.clone().to(device)
+        self.qjProduct_psinv = qjProduct_psinv.clone().to(device)
 
     def construct_copy(self, device):
         return Context(
@@ -545,7 +557,9 @@ class Context:
             self.qhat_modqj,
             self.qhat_inv_modqj,
             self.qjProduct,
-            self.qjProductD
+            self.qjProductD,
+            self.qjProduct_mod,
+            self.qjProduct_psinv
         )
 
     def cuda(self):

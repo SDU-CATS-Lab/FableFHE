@@ -91,6 +91,11 @@ def parse_content_map(gpufhe_content_map, device, config):
     qjProductD = get_item("qjProductD", gpufhe_content_map)
     qjProduct_mod = get_item("qjProduct_mod", gpufhe_content_map)
     qjProduct_psinv = get_item("qjProduct_psinv", gpufhe_content_map)
+    
+    qj_psinv = get_item("qj_psinv", gpufhe_content_map)
+    qjProductD_psinv = get_item("qjProductD_psinv", gpufhe_content_map)
+    qhat_inv_modqj_mod = get_item("qhat_inv_modqj_mod", gpufhe_content_map)
+    qhat_inv_modqj_psinv = get_item("qhat_inv_modqj_psinv", gpufhe_content_map)
 
     encode_params_ksiPows = get_item("encode_params_ksiPows", gpufhe_content_map)
     encode_params_rotGroup = get_item("encode_params_rotGroup", gpufhe_content_map)
@@ -142,6 +147,11 @@ def parse_content_map(gpufhe_content_map, device, config):
         qjProductD = torch.tensor(qjProductD, dtype=torch.uint64)
         qjProduct_mod = torch.tensor(qjProduct_mod, dtype=torch.uint64)
         qjProduct_psinv = torch.tensor(qjProduct_psinv, dtype=torch.uint64)
+        
+        qj_psinv = torch.tensor(qj_psinv, dtype=torch.uint64)
+        qjProductD_psinv = torch.tensor(qjProductD_psinv, dtype=torch.uint64)
+        qhat_inv_modqj_mod = torch.tensor(qhat_inv_modqj_mod, dtype=torch.uint64)
+        qhat_inv_modqj_psinv = torch.tensor(qhat_inv_modqj_psinv, dtype=torch.uint64)
     else:
         qj = None
         qhat_modqj = None
@@ -149,6 +159,11 @@ def parse_content_map(gpufhe_content_map, device, config):
         qjProductD = None
         qjProduct_mod = None
         qjProduct_psinv = None
+        
+        qj_psinv = None
+        qjProductD_psinv = None
+        qhat_inv_modqj_mod = None
+        qhat_inv_modqj_psinv = None
 
     for key, value in QplusP_map.items():
         QplusP_map[key] = torch.tensor(value, dtype = torch.uint64)
@@ -262,7 +277,11 @@ def parse_content_map(gpufhe_content_map, device, config):
         qjProduct,
         qjProductD,
         qjProduct_mod,
-        qjProduct_psinv
+        qjProduct_psinv,
+        qj_psinv,
+        qjProductD_psinv,
+        qhat_inv_modqj_mod,
+        qhat_inv_modqj_psinv
     )
 
 
@@ -349,7 +368,11 @@ class Context:
         qjProduct,
         qjProductD,
         qjProduct_mod,
-        qjProduct_psinv
+        qjProduct_psinv,
+        qj_psinv,
+        qjProductD_psinv,
+        qhat_inv_modqj_mod,
+        qhat_inv_modqj_psinv
     ):
 
         #  self, gpufhe_content_map, config):
@@ -476,6 +499,11 @@ class Context:
         self.qjProductD = qjProductD.clone().to(device)
         self.qjProduct_mod = qjProduct_mod.clone().to(device)
         self.qjProduct_psinv = qjProduct_psinv.clone().to(device)
+        
+        self.qj_psinv = qj_psinv.clone().to(device)
+        self.qjProductD_psinv = qjProductD_psinv.clone().to(device)
+        self.qhat_inv_modqj_mod = qhat_inv_modqj_mod.clone().to(device)
+        self.qhat_inv_modqj_psinv = qhat_inv_modqj_psinv.clone().to(device)
 
     def construct_copy(self, device):
         return Context(
@@ -559,7 +587,11 @@ class Context:
             self.qjProduct,
             self.qjProductD,
             self.qjProduct_mod,
-            self.qjProduct_psinv
+            self.qjProduct_psinv,
+            self.qj_psinv,
+            self.qjProductD_psinv,
+            self.qhat_inv_modqj_mod,
+            self.qhat_inv_modqj_psinv
         )
 
     def cuda(self):

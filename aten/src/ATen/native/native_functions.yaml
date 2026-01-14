@@ -15999,7 +15999,7 @@
     CPU: mod_raise_cpu
     CUDA: mod_raise_cuda
 
-- func: extend_ciphertext(Tensor self, Tensor input, *, int N, int L0, int L, int composite_degree, int qjProduct, Tensor qj, Tensor qhat_inv_modqj, Tensor qjProductD, Tensor qjProduct_mod, Tensor qjProduct_psinv, Tensor primes, Tensor inverse_power_of_roots_div_two, Tensor inverse_scaled_power_of_roots_div_two, Tensor power_of_roots_shoup, Tensor power_of_roots, Tensor barret_ratio, Tensor barret_k) -> Tensor
+- func: extend_ciphertext(Tensor self, Tensor input, *, int N, int L0, int L, int composite_degree, int qjProduct, Tensor qj, Tensor qhat_inv_modqj, Tensor qjProductD, Tensor qjProduct_mod, Tensor qjProduct_psinv, Tensor qj_psinv, Tensor qhat_inv_modqj_mod, Tensor qhat_inv_modqj_psinv, Tensor qjProductD_psinv, Tensor primes, Tensor inverse_power_of_roots_div_two, Tensor inverse_scaled_power_of_roots_div_two, Tensor power_of_roots_shoup, Tensor power_of_roots, Tensor barret_ratio, Tensor barret_k) -> Tensor
   device_check: NoCheck
   dispatch:
     CPU: extend_ciphertext_cpu

@@ -765,13 +765,6 @@ class __FOR_SAVE_ONLY_Context:
         if logBsSlots_list[0] == 0 and levelBudget_list == [[0, 0]]:
             NO_BS = True
 
-        self.qjProduct = None
-        self.qjProduct_mod = None
-        self.qjProduct_psinv = None
-        self.qj = None
-        self.qhat_modqj = None
-        self.qhat_inv_modqj = None
-        self.qjProductD = None
 
         # BsContextMembers_dict = {}
         if NO_BS == False:
@@ -794,6 +787,17 @@ class __FOR_SAVE_ONLY_Context:
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i])):
                         self.encode_values["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i][j]
 
+            self.qjProduct = None
+            self.qjProduct_mod = None
+            self.qjProduct_psinv = None
+            self.qj = None
+            self.qhat_modqj = None
+            self.qhat_inv_modqj = None
+            self.qjProductD = None
+            self.qj_psinv = None
+            self.qjProductD_psinv = None
+            self.qhat_inv_modqj_mod = None
+            self.qhat_inv_modqj_psinv = None
 
             if self.composite_degree>1:
                 # qj = moduliQ[:composite_degree] as Python ints (uint64)
@@ -837,6 +841,37 @@ class __FOR_SAVE_ONLY_Context:
                             prod *= self.qj[k]  # Python 大整数，安全
                     for j in range(self.L):
                         self.qjProductD[d][j] = prod % self.moduliQ[j]
+                
+                # 新增：qj_psinv（长度 composite_degree）
+                self.qj_psinv = [0] * composite_degree
+                for j in range(composite_degree):
+                    m = int(self.qj[j])                 # qj[j] = moduliQ_scalar[j]
+                    a = int(self.qj[j] % m)             # 这里恒等于 0，但保持形式一致
+                    self.qj_psinv[j] = self.shoup(a, m) # shoup(0, m)=0
+
+                # 更合理的做法：如果 C++ 里乘的不是 qj[j] 而是某个常数 c_j，
+                # 则应当对 c_j 做 shoup(c_j % m, m)。你如果后面确认乘子不是 qj[j]，
+                # 把 a 换成正确乘子即可。
+
+                # 新增：qjProductD_psinv（shape [composite_degree, L]）
+                self.qjProductD_psinv = [[0] * self.L for _ in range(composite_degree)]
+                for d in range(composite_degree):
+                    for j in range(self.L):
+                        m = int(self.moduliQ_scalar[j])
+                        a = int(self.qjProductD[d][j])      # 已经是 prod % moduliQ[j]
+                        self.qjProductD_psinv[d][j] = self.shoup(a, m)
+
+                # 新增：qhat_inv_modqj_mod / qhat_inv_modqj_psinv（shape [composite_degree, composite_degree]）
+                # 解释：对每个 k，构造一个长度 composite_degree 的常数数组，
+                #      op2k_mod[j] = qhat_inv_modqj[k] % qj[j]，并给出 op2k_psinv[j]
+                self.qhat_inv_modqj_mod = [[0] * composite_degree for _ in range(composite_degree)]
+                self.qhat_inv_modqj_psinv = [[0] * composite_degree for _ in range(composite_degree)]
+                for k in range(composite_degree):
+                    for j in range(composite_degree):
+                        m = int(self.qj[j])
+                        a = int(self.qhat_inv_modqj[k] % m)
+                        self.qhat_inv_modqj_mod[k][j] = a
+                        self.qhat_inv_modqj_psinv[k][j] = self.shoup(a, m)
 
                 self.qj = np.array(self.qj, dtype=np.uint64)
                 self.qhat_modqj = np.array(self.qhat_modqj, dtype=np.uint64)
@@ -844,6 +879,11 @@ class __FOR_SAVE_ONLY_Context:
                 self.qjProductD = np.array(self.qjProductD, dtype=np.uint64)
                 self.qjProduct_mod = np.array(self.qjProduct_mod, dtype=np.uint64)
                 self.qjProduct_psinv = np.array(self.qjProduct_psinv, dtype=np.uint64)
+                
+                self.qj_psinv = np.array(self.qj_psinv, dtype=np.uint64)
+                self.qjProductD_psinv = np.array(self.qjProductD_psinv, dtype=np.uint64)
+                self.qhat_inv_modqj_mod = np.array(self.qhat_inv_modqj_mod, dtype=np.uint64)
+                self.qhat_inv_modqj_psinv = np.array(self.qhat_inv_modqj_psinv, dtype=np.uint64)
 
 
         self.BsContext_map = None

@@ -749,13 +749,13 @@ class __FOR_SAVE_ONLY_Context:
         NO_BS = False
         if logBsSlots_list[0] == 0 and levelBudget_list == [[0, 0]]:
             NO_BS = True
-        encode_values_tmp = {}
+
         # BsContextMembers_dict = {}
+        encode_values_tmp = {}
         if NO_BS == False:
             for logBsSlots, level_budget in zip(logBsSlots_list, levelBudget_list):
-                # print("BsContext_map: ", logBsSlots)
+                print("BsContext_map: ", logBsSlots)
                 if config.ENCODE_BS_FFT:
-                    # print(f"[DEBUG] Type of BsContext_map[{logBsSlots}] = {type(self.BsContext_map[str(logBsSlots)])}")
                     self.BsContext_map[str(logBsSlots)].eval_bootstrap_setup_OPENFHE(
                         self, level_budget, dim1, (1 << logBsSlots), 0
                     )
@@ -766,12 +766,10 @@ class __FOR_SAVE_ONLY_Context:
                     )
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i])):
-                        # print("{}_{}_{}_{}".format("GEN C2S", logBsSlots, i, j))
                         encode_values_tmp["{}_{}_{}_{}".format("C2S", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0hatTPreFFT[i][j]
 
                 for i in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT)):
                     for j in range(len(self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i])):
-                        # print("{}_{}_{}_{}".format("GEN S2C", logBsSlots, i, j))
                         encode_values_tmp["{}_{}_{}_{}".format("S2C", logBsSlots, i, j)] = self.BsContext_map[str(logBsSlots)].m_U0PreFFT[i][j]
 
                 for key, value in self.BsContext_map.items():
@@ -825,7 +823,7 @@ class __FOR_SAVE_ONLY_Context:
                         encodes_new = self.merge_ciphers(encodes_new)
                         self.encode_values["NEW_{}_{}_{}_{}".format("S2C", logBsSlots, s, i)] = encodes_new
 
-
+        # self.BsContext_map = None
 
         for i in range(9, int(logN)):
             for j in range(8, i):

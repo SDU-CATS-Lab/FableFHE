@@ -36,8 +36,6 @@ def parse_content_map(gpufhe_content_map, device, config):
     max_num_moduli = get_item("max_num_moduli", gpufhe_content_map)
     secretKeyDist = get_item("secretKeyDist", gpufhe_content_map)
     sigma = get_item("sigma", gpufhe_content_map)
-    False,
-    False,
     primes = get_item("primes", gpufhe_content_map)
     barret_k = get_item("barret_k", gpufhe_content_map)
     barret_ratio = get_item("barret_ratio", gpufhe_content_map)
@@ -86,7 +84,7 @@ def parse_content_map(gpufhe_content_map, device, config):
     encode_params_ksiPows = get_item("encode_params_ksiPows", gpufhe_content_map)
     encode_params_rotGroup = get_item("encode_params_rotGroup", gpufhe_content_map)
     encode_bitrev_indices = get_item("encode_bitrev_indices", gpufhe_content_map)
-    BsContext_map = get_item("BsContext_map", gpufhe_content_map) #todo: ???
+    # BsContext_map = get_item("BsContext_map", gpufhe_content_map) #todo: ???
 
     switch_modulus_map = [[0] * len(primes) for _ in range(len(primes))] #[old][new]
     for i in range(len(primes)):
@@ -242,7 +240,6 @@ def parse_content_map(gpufhe_content_map, device, config):
         encode_values,
         QbarretKplusPbarretK_map,
         QbarretRatioplusPbarretRatio_map,
-        BsContext_map
     )
 
 
@@ -320,8 +317,7 @@ class Context:
         encode_bitrev_indices,
         encode_values,
         QbarretKplusPbarretK_map,
-        QbarretRatioplusPbarretRatio_map,
-        BsContext_map
+        QbarretRatioplusPbarretRatio_map
     ):
 
         #  self, gpufhe_content_map, config):
@@ -364,7 +360,7 @@ class Context:
         self.moduliQ = moduliQ.clone().to(device)
         self.scalingFactorsReal = scalingFactorsReal
         self.scalingFactorsRealBig = scalingFactorsRealBig
-        self.BsContext_map = BsContext_map
+        # self.BsContext_map = BsContext_map
 
         # for cv_mul
         self.PModq = PModq.clone().to(device)
@@ -511,8 +507,7 @@ class Context:
             self.encode_bitrev_indices,
             self.encode_values,
             self.QbarretKplusPbarretK_map,
-            self.QbarretRatioplusPbarretRatio_map,
-            self.BsContext_map
+            self.QbarretRatioplusPbarretRatio_map
         )
 
     def cuda(self):

@@ -15954,21 +15954,25 @@
 - func: mul_pt_broadcast(Tensor self, Tensor in_b, Tensor mod, Tensor barret_mu, *, int cur_limbs) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: mul_pt_broadcast_cpu
     CUDA: mul_pt_broadcast_cuda
 
 - func: mul_pt_pairwise(Tensor self, Tensor in_b, Tensor mod, Tensor barret_mu, *, int cur_limbs) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: mul_pt_pairwise_cpu
     CUDA: mul_pt_pairwise_cuda
 
 - func: add_pt_broadcast(Tensor self, Tensor in_b, Tensor mod, *, int cur_limbs) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: add_pt_broadcast_cpu
     CUDA: add_pt_broadcast_cuda
 
 - func: add_pt_pairwise(Tensor self, Tensor in_b, Tensor mod, *, int cur_limbs) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: add_pt_pairwise_cpu
     CUDA: add_pt_pairwise_cuda
 
 - func: modup(Tensor input, *, int curr_limbs, int L, int beta, int degree, int alpha, Tensor hat_inverse_vec, Tensor hat_inverse_vec_shoup, Tensor prod_q_i_mod_q_j, Tensor primes, Tensor barret_ratio, Tensor barret_k, Tensor power_of_roots_shoup, Tensor power_of_roots, Tensor inverse_power_of_roots_div_two, Tensor inverse_scaled_power_of_roots_div_two) -> Tensor
@@ -15992,6 +15996,7 @@
 - func: innerproduct_broadcast_cipher(Tensor in_modup, *, Tensor[] swk, int curr_limbs, int alpha, int L, int N, Tensor primes, Tensor barret_ratio, Tensor barret_k, Tensor workspace) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: innerproduct_broadcast_cipher_cpu
     CUDA: innerproduct_broadcast_cipher_cuda
 
 - func: drop_last_element_and_scale(Tensor input, *, int curr_limbs, int l, int L, int N, int old_prime, Tensor primes, Tensor switch_modulus_map, Tensor power_of_roots_shoup, Tensor power_of_roots, Tensor inverse_power_of_roots_div_two, Tensor inverse_scaled_power_of_roots_div_two, Tensor qlql_inv_mod_ql_div_ql_mod_q, Tensor qlql_inv_mod_ql_div_ql_mod_q_shoup, Tensor q_inv_mod_q, Tensor q_inv_mod_q_shoup) -> Tensor
@@ -16043,14 +16048,17 @@
 - func: batched_pairwise_mac(Tensor cipher, Tensor plaintext, Tensor param_primes, Tensor barret_ratio, Tensor barret_k, int num_batches, int num_cipher, int curr_limbs, int N) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: batched_pairwise_mac_cpu
     CUDA: batched_pairwise_mac_cuda
 
 - func: cpmul_broadcast_pt(Tensor cipher, Tensor plaintext, Tensor param_primes, Tensor barret_mu, int num_cipher, int curr_limbs, int N) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: cpmul_broadcast_pt_cpu
     CUDA: cpmul_broadcast_pt_cuda
 
 - func: cpmul_broadcast_cipher(Tensor cipher, Tensor plaintext, Tensor param_primes, Tensor barret_mu, int num_cipher, int curr_limbs, int N) -> Tensor
   device_check: NoCheck
   dispatch:
+    CPU: cpmul_broadcast_cipher_cpu
     CUDA: cpmul_broadcast_cipher_cuda

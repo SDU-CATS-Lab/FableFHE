@@ -1,6 +1,7 @@
 #pragma once
 #include <ATen/Tensor.h>
 #include <cstdint>
+#include "ATen/native/fhe/cpu/CommonOperation.h"
 #include "ATen/native/fhe/cpu/Utils.h"
 namespace fhe {
 
@@ -34,54 +35,4 @@ static inline __attribute__((always_inline)) void butt_ntt_local(
   b = a + (two_p - U);
   a += U;
 }
-static int GetMSB(int64_t x) {
-  if (x == 0)
-    return -1; // No set bit, return -1
-
-  int position = 0;
-  while (x > 0) {
-    x >>= 1; // Shift right by 1 bit
-    position++; // Increment the position
-  }
-
-  return position; // The MSB is 1 less than the number of shifts
-}
 } // namespace fhe
-
-namespace at::native {
-
-void iNTT_impl(
-    uint64_t* out_ptr,
-    uint64_t* in_ptr,
-    int64_t start_prime_idx,
-    int64_t batch,
-    int64_t curr_limbs,
-    int64_t level,
-    int64_t param_degree,
-    const Tensor& inverse_power_of_roots_div_two,
-    const Tensor& param_primes,
-    const Tensor& inverse_scaled_power_of_roots_div_two);
-
-void NTT_impl(
-    uint64_t* inout_ptr,
-    int64_t start_prime_idx,
-    int64_t batch,
-    int64_t param_degree,
-    const Tensor& param_power_of_roots_shoup,
-    const Tensor& param_primes,
-    const Tensor& param_power_of_roots);
-
-void NTT_except_some_range_impl(
-    uint64_t* op_ptr,
-    int64_t start_prime_idx,
-    int64_t batch,
-    int64_t param_degree,
-    int64_t excluded_range_start,
-    int64_t excluded_range_size,
-    int64_t curr_limbs,
-    int64_t level,
-    const Tensor& param_power_of_roots_shoup,
-    const Tensor& param_primes,
-    const Tensor& param_power_of_roots);
-
-} // namespace at::native

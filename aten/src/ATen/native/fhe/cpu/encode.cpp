@@ -79,48 +79,52 @@ static void encode_template_cpu(
     auto max_int_diffs_ptr = reinterpret_cast<uint64_t*>(max_int_diffs.data_ptr<uint64_t>());
     auto barret_ratio_ptr  = reinterpret_cast<uint64_t*>(barret_ratio.data_ptr<uint64_t>());
     auto barret_k_ptr      = reinterpret_cast<uint64_t*>(barret_k.data_ptr<uint64_t>());
+    const auto num_plaintext = input.size(0);
+    const auto L_INN = input.sizes()[1];
+    const auto L_OUT = res.sizes()[1];
+    const auto L_OUTN = L_OUT * res.sizes()[2];
     const auto gap = N / (slots * 2);
-   AT_DISPATCH_FLOATING_TYPES(input.scalar_type(), "encode_template_cpu", [&]() {
+    AT_DISPATCH_FLOATING_TYPES(input.scalar_type(), "encode_template_cpu", [&]() {
         auto input_ptr = input.data_ptr<scalar_t>();
-        fhe::new_fit_to_native_vector_host<scalar_t>(
-            input_ptr,
-            scaling_factor,
-            static_cast<int64_t>(MAX_64BIT_VALUE >> 1),
-            elements_ptr,
-            primes_ptr,
-            max_int_diffs_ptr,
-            barret_ratio_ptr,
-            barret_k_ptr,
-            N,
-            slots,
-            gap,
-            cur_limbs);
+        for (int64_t pt_id = 0; pt_id < num_plaintext; ++pt_id) {
+          fhe::new_fit_to_native_vector_host<scalar_t>(
+              input_ptr + pt_id * L_INN,
+              scaling_factor,
+              static_cast<int64_t>(MAX_64BIT_VALUE >> 1),
+              elements_ptr + pt_id * L_OUTN,
+              primes_ptr,
+              max_int_diffs_ptr,
+              barret_ratio_ptr,
+              barret_k_ptr,
+              N,
+              slots,
+              gap,
+              cur_limbs);
+        }
     });
- NTT_impl(
-    elements_ptr,
-    0,
-    cur_limbs,
-    N,
-    power_of_roots_shoup,
-    primes,
-    power_of_roots);
-    if (is_ext) {
-    const auto L = power_of_roots.numel() / N - sizeP;
-    auto offset = L * N;
-    
-    // 创建偏移的张量视图
-    Tensor power_of_roots_shoup_offset = power_of_roots_shoup.narrow(0, offset, power_of_roots_shoup.numel() - offset);
-    Tensor power_of_roots_offset = power_of_roots.narrow(0, offset, power_of_roots.numel() - offset);
-    Tensor primes_offset = primes.narrow(0, cur_limbs, primes.numel() - cur_limbs);
     NTT_impl(
-        elements_ptr + cur_limbs * N, 
-        0,                    
-        sizeP,                         
-        N,                            
-        power_of_roots_shoup_offset,       
-        primes,                        
-        power_of_roots_offset);       
-}
+        elements_ptr,
+        cur_limbs,
+        N,
+        L_OUT,
+        1,
+        num_plaintext,
+        primes.data_ptr<uint64_t>(),
+        power_of_roots_shoup.data_ptr<uint64_t>(),
+        power_of_roots.data_ptr<uint64_t>());
+    if (is_ext) {
+      const auto L = power_of_roots.numel() / N - sizeP;
+      NTT_impl(
+          elements_ptr + cur_limbs * N,
+          sizeP,
+          N,
+          L_OUT,
+          1,
+          num_plaintext,
+          primes.data_ptr<uint64_t>() + cur_limbs,
+          power_of_roots_shoup.data_ptr<uint64_t>() + L * N,
+          power_of_roots.data_ptr<uint64_t>() + L * N);
+    }
 }
 
 Tensor encode_cpu(
@@ -138,7 +142,9 @@ Tensor encode_cpu(
     const Tensor& power_of_roots_shoup,
     const Tensor& power_of_roots) {
   
-  Tensor out = at::zeros({cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
+  TORCH_INTERNAL_ASSERT(inverse_internal.dim() == 2);
+  const auto num_plaintext = inverse_internal.size(0);
+  Tensor out = at::zeros({num_plaintext, cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
   encode_template_cpu(
       out,
       inverse_internal,

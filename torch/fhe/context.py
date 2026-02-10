@@ -524,6 +524,10 @@ class Context:
     def norm_rot_index(self, i):
         if i < 0:
             i = self.N // 2 + i
+        if i == self.M - 1:
+            return i
+        while i >= self.N // 2:
+            i -= self.N // 2
         return i
 
     #  Method to retrieve the scaling factor of level l.

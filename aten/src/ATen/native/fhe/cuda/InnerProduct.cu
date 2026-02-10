@@ -80,6 +80,7 @@ __global__ void sum_reduce_fused_broadcast_key(
     const size_t mult_length,
     const size_t beta,
     size_t curr_limbs,
+    size_t special_mod_start,
     size_t gap,
     const uint64_t* primes,
     const uint64_t* barret_ks,
@@ -87,6 +88,7 @@ __global__ void sum_reduce_fused_broadcast_key(
   const int idx = blockIdx.y;
   const int i = idx * N + blockIdx.x * blockDim.x + threadIdx.x;
   const int prime_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : gap);
+  const int swk_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : (special_mod_start-curr_limbs));
 
   extern __shared__ uint64_t shared_mem[];
   auto eval_bx_shm = reinterpret_cast<uint64_t*>(shared_mem);
@@ -99,7 +101,7 @@ __global__ void sum_reduce_fused_broadcast_key(
   const auto barret_k = barret_ks[reduce_prime_idx];
 
   for (int beta_idx = 0; beta_idx < beta; beta_idx++) {
-    const int stride = N * (mult_length * beta_idx + prime_idx);
+    const int stride = N * (mult_length * beta_idx + swk_idx);
     eval_bx_shm[threadIdx.x + beta_idx * BLOCK_SIZE] = eval_bx[i + stride];
     eval_ax_shm[threadIdx.x + beta_idx * BLOCK_SIZE] = eval_ax[i + stride];
   }
@@ -229,9 +231,13 @@ __global__ void sum_reduce_fused_broadcast_key(
   {                                                                       \
     uint128_t accum_ax = {0, 0};                                          \
     uint128_t accum_bx = {0, 0};                                          \
+    const int SWK_OFF = swk_off_list[BATCH_ID];                           \
+    const int special_mod_start = special_mod_start_list[BATCH_ID];       \
+    const int mult_length = special_mod_start + sizeP;                    \
+    const int swk_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : (special_mod_start-curr_limbs));\
     const uint64_t* __restrict__ eval_swk = swk##BATCH_ID;                \
     for (int beta_idx = 0; beta_idx < beta; beta_idx++) {                 \
-      const int stride = N * (mult_length * beta_idx + prime_idx);        \
+      const int stride = N * (mult_length * beta_idx + swk_idx);          \
       auto op1 = shared_mem[threadIdx.x + beta_idx * BLOCK_SIZE];         \
       auto op2_bx = eval_swk[i + stride];                                 \
       auto op2_ax = eval_swk[i + stride + SWK_OFF];                       \
@@ -286,13 +292,14 @@ __global__ void sum_reduce_fused_broadcast_key(
       uint64_t* __restrict__ out_ptr,                                       \
       const uint64_t* __restrict__ in_ptr,                                  \
       SWK_PARAMS_##BATCH,                                                   \
-      const size_t SWK_OFF,                                                 \
+      const int* __restrict__ swk_off_list,                                 \
       const size_t N,                                                       \
       const size_t length,                                                  \
-      const size_t mult_length,                                             \
+      const size_t sizeP,                                                   \
       const size_t beta,                                                    \
       size_t curr_limbs,                                                    \
       size_t gap,                                                           \
+      const int64_t* special_mod_start_list,                                \
       const uint64_t* primes,                                               \
       const uint64_t* barret_ks,                                            \
       const uint64_t* barret_ratios) {                                      \
@@ -348,61 +355,6 @@ DEFINE_KERNEL(30);
 DEFINE_KERNEL(31);
 DEFINE_KERNEL(32);
 
-
-__global__ void sum_reduce_fused_broadcast_cipher_DL_old(
-    uint64_t* __restrict__ out_ptr,
-    const uint64_t* __restrict__ in_ptr,
-    const size_t SWK_OFF,
-    const size_t N,
-    const size_t BATCH,
-    const size_t length,
-    const size_t mult_length,
-    const size_t beta,
-    size_t curr_limbs,
-    size_t gap,
-    const uint64_t* primes,
-    const uint64_t* barret_ks,
-    const uint64_t* barret_ratios) {
-  const int idx = blockIdx.y;
-  const int i = idx * N + blockIdx.x * blockDim.x + threadIdx.x;
-  const int prime_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : gap);
-
-  extern __shared__ uint64_t shared_mem[];
-
-  const auto reduce_prime_idx = idx + prime_idx;
-  const auto prime = primes[reduce_prime_idx];
-  const auto barret_ratio = barret_ratios[reduce_prime_idx];
-  const auto barret_k = barret_ks[reduce_prime_idx];
-
-  for (int beta_idx = 0; beta_idx < beta; beta_idx++) {
-    const int in_ptr_stride = N * length * beta_idx;
-    shared_mem[threadIdx.x + beta_idx * BLOCK_SIZE] = in_ptr[i + in_ptr_stride];
-  }
-  __syncthreads();
-
-  for (int j = 0; j < BATCH; j++) {
-    uint128_t accum_ax = {0, 0};
-    uint128_t accum_bx = {0, 0};
-    const uint64_t* __restrict__ eval_swk = c_eval_swks[j];
-    for (int beta_idx = 0; beta_idx < beta; beta_idx++) {
-      const int stride = N * (mult_length * beta_idx + prime_idx);
-      auto op1 = shared_mem[threadIdx.x + beta_idx * BLOCK_SIZE];
-      auto op2_bx = eval_swk[i + stride];
-      auto op2_ax = eval_swk[i + stride + SWK_OFF];
-      auto mul_ax = mult_64_64_128(op1, op2_ax);
-      auto mul_bx = mult_64_64_128(op1, op2_bx);
-      inplace_add_128_128(mul_ax, accum_ax);
-      inplace_add_128_128(mul_bx, accum_bx);
-    }
-    auto res_ax =
-        barret_reduction_128_64(accum_ax, prime, barret_ratio, barret_k);
-    auto res_bx =
-        barret_reduction_128_64(accum_bx, prime, barret_ratio, barret_k);
-    out_ptr[j * (N * length) * 2 + i] = res_bx;
-    out_ptr[j * (N * length) * 2 + i + (N * length)] = res_ax;
-  }
-}
-
 } // namespace fhe
 
 namespace at::native {
@@ -417,13 +369,14 @@ namespace at::native {
         out_ptr,                                 \
         in_ptr,                                  \
         SWK_PARM_##NUM,                          \
-        SWK_OFF,                                 \
+        swk_off_ptr,                             \
         N,                                       \
         length,                                  \
-        mult_length,                             \
+        sizeP,                                   \
         beta,                                    \
         curr_limbs,                              \
         gap,                                     \
+        special_mod_start_ptr,                   \
         primes_ptr,                              \
         barret_k_ptr,                            \
         barret_ratio_ptr);                       \
@@ -437,6 +390,7 @@ static void innerproduct_broadcast_cipher_template(
     int64_t alpha,
     int64_t L,
     int64_t N,
+    const Tensor& special_mod_start,
     const Tensor& primes,
     const Tensor& barret_ratio,
     const Tensor& barret_k,
@@ -445,12 +399,29 @@ static void innerproduct_broadcast_cipher_template(
   int64_t sizeQP = primes.numel();
   int64_t sizeP = sizeQP - L;
   const int length = (curr_limbs + sizeP);
-  const int mult_length = (L + sizeP);
+  // const int mult_length = (L + sizeP);
   auto gap = L - curr_limbs;
 
   auto in_ptr = reinterpret_cast<uint64_t*>(in.data_ptr<uint64_t>());
   auto out_ptr = reinterpret_cast<uint64_t*>(out.data_ptr<uint64_t>());
-  auto SWK_OFF = swks[0].sizes()[1] * swks[0].sizes()[2] * swks[0].sizes()[3];
+  // auto SWK_OFF = swks[0].sizes()[1] * swks[0].sizes()[2] * swks[0].sizes()[3];
+  const int B = static_cast<int>(swks.size());
+  at::Tensor swk_off_cpu = at::empty({B}, at::TensorOptions().dtype(at::kInt).device(at::kCPU));
+
+  {
+    int* swk_off_host = swk_off_cpu.data_ptr<int>();
+    for (int b = 0; b < B; ++b) {
+      TORCH_CHECK(swks[b].dim() >= 4, "swk tensor must have >=4 dims to derive SWK_OFF");
+      const auto sizes = swks[b].sizes();
+      const int off = static_cast<int>(sizes[1] * sizes[2] * sizes[3]);
+      swk_off_host[b] = off;
+    }
+  }
+  // 拷到 GPU（使用当前流，可 non_blocking）
+  at::Tensor swk_off_dev = swk_off_cpu.to(in.device(), /*non_blocking=*/true);
+  const int* swk_off_ptr = swk_off_dev.data_ptr<int>();
+
+  auto special_mod_start_ptr = reinterpret_cast<int64_t*>(special_mod_start.data_ptr<int64_t>());
   auto primes_ptr = reinterpret_cast<uint64_t*>(primes.data_ptr<uint64_t>());
   auto barret_ratio_ptr =
       reinterpret_cast<uint64_t*>(barret_ratio.data_ptr<uint64_t>());
@@ -469,6 +440,7 @@ Tensor innerproduct_broadcast_cipher_cuda(
     int64_t alpha,
     int64_t L,
     int64_t N,
+    const Tensor& special_mod_start,
     const Tensor& primes,
     const Tensor& barret_ratio,
     const Tensor& barret_k,
@@ -489,6 +461,7 @@ Tensor innerproduct_broadcast_cipher_cuda(
       alpha,
       L,
       N,
+      special_mod_start,
       primes,
       barret_ratio,
       barret_k,
@@ -503,6 +476,7 @@ static void innerproduct_template(
     const Tensor& ax,
     int64_t curr_limbs,
     int64_t alpha,
+    int64_t special_mod_start,
     int64_t L,
     int64_t N,
     const Tensor& primes,
@@ -513,7 +487,7 @@ static void innerproduct_template(
   int64_t sizeQP = primes.numel();
   int64_t sizeP = sizeQP - L;
   const int length = (curr_limbs + sizeP);
-  const int mult_length = (L + sizeP);
+  const int mult_length = (special_mod_start + sizeP);
   auto gap = L - curr_limbs;
 
   auto in_ptr = reinterpret_cast<uint64_t*>(in.data_ptr<uint64_t>());
@@ -551,6 +525,7 @@ static void innerproduct_template(
       mult_length,
       beta,
       curr_limbs,
+      special_mod_start,
       gap,
       primes_ptr,
       barret_k_ptr,
@@ -564,6 +539,7 @@ Tensor innerproduct_cuda(
     const Tensor& ax,
     int64_t curr_limbs,
     int64_t alpha,
+    int64_t special_mod_start,
     int64_t L,
     int64_t N,
     const Tensor& primes,
@@ -585,6 +561,7 @@ Tensor innerproduct_cuda(
       ax,
       curr_limbs,
       alpha,
+      special_mod_start,
       L,
       N,
       primes,

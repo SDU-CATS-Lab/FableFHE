@@ -8,7 +8,6 @@
 #include <ATen/ops/stack.h>
 #include <ATen/ops/zeros.h>
 #include <omp.h>
-
 #include "ATen/native/fhe/cpu/Utils.h"
 
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
@@ -22,6 +21,7 @@ static void innerproduct_template(
     const Tensor& ax,
     int64_t curr_limbs,
     int64_t alpha,
+    int64_t special_mod_start,
     int64_t L,
     int64_t N,
     const Tensor& primes,
@@ -34,7 +34,7 @@ static void innerproduct_template(
   const int64_t sizeP = sizeQP - L;
   const int64_t length = curr_limbs + sizeP;
   const int64_t mult_length = L + sizeP;
-  const int64_t gap = L - curr_limbs;
+  const int64_t gap = special_mod_start - curr_limbs;
 
   const auto* in_ptr = in.data_ptr<uint64_t>();
   const auto* ax_ptr = ax.data_ptr<uint64_t>();
@@ -91,6 +91,7 @@ Tensor innerproduct_cpu(
     const Tensor& ax,
     int64_t curr_limbs,
     int64_t alpha,
+    int64_t special_mod_start,
     int64_t L,
     int64_t N,
     const Tensor& primes,
@@ -113,6 +114,7 @@ Tensor innerproduct_cpu(
       ax,
       curr_limbs,
       alpha,
+      special_mod_start,
       L,
       N,
       primes,
@@ -131,11 +133,13 @@ static void innerproduct_broadcast_cipher_template(
     int64_t alpha,
     int64_t L,
     int64_t N,
+    const Tensor& special_mod_start,
     const Tensor& primes,
     const Tensor& barret_ratio,
     const Tensor& barret_k,
     const Tensor& workspace) {
   (void)workspace;
+  (void)special_mod_start;
   const int64_t beta = (curr_limbs + alpha - 1) / alpha;
   const int64_t sizeQP = primes.numel();
   const int64_t sizeP = sizeQP - L;
@@ -201,6 +205,7 @@ Tensor innerproduct_broadcast_cipher_cpu(
     int64_t alpha,
     int64_t L,
     int64_t N,
+    const Tensor& special_mod_start,
     const Tensor& primes,
     const Tensor& barret_ratio,
     const Tensor& barret_k,
@@ -221,6 +226,7 @@ Tensor innerproduct_broadcast_cipher_cpu(
       alpha,
       L,
       N,
+      special_mod_start,
       primes,
       barret_ratio,
       barret_k,

@@ -42,7 +42,9 @@ def _mult_rot_key_and_sum_ext(digits, index, cryptoContext):
     assert digits.is_ext == True
     norm_index = cryptoContext.norm_rot_index(index)
     swk = cryptoContext.get_rotation_key(norm_index)
-    sum_mult = F.cv_innerproduct(digits.cv0(), curr_limbs=digits.cur_limbs, context=cryptoContext,
+
+    special_mod_start = cryptoContext.config.MAX_RNS_LIMBS_BY_ROT_EVK.get(norm_index, cryptoContext.L)
+    sum_mult = F.cv_innerproduct(digits.cv0(), curr_limbs=digits.cur_limbs, special_mod_start=special_mod_start, context=cryptoContext,
                                  swk_bx=swk[0], swk_ax=swk[1])
     return digits.cipher_like(sum_mult, is_ext=True)
 
@@ -52,11 +54,15 @@ def modup_to_ext_and_mult_rotkey_DL(cipher, indexes, cryptoContext):
     digits = cipher.cipher_like(F.cv_modup(cipher.cv, cipher.cur_limbs, cryptoContext), is_ext=True)
 
     swk = []
+    special_mod_start_list = []
     for index in indexes:
         norm_index = cryptoContext.norm_rot_index(index)
+        special_mod_start = cryptoContext.config.MAX_RNS_LIMBS_BY_ROT_EVK.get(norm_index, cryptoContext.L)
         swk.append(cryptoContext.get_rotation_key(norm_index))
+        special_mod_start_list.append(special_mod_start)
 
-    sum_mult = F.cv_innerproduct_broadcast_cipher(digits.cv0(), digits.cur_limbs, swk, cryptoContext)
+    sum_mult = F.cv_innerproduct_broadcast_cipher(digits.cv0(), digits.cur_limbs, torch.tensor(special_mod_start_list, dtype=torch.long).to(cryptoContext.device), swk,
+                                                  cryptoContext)
     res1 = digits.cipher_like(sum_mult, is_ext=True)
 
 
@@ -90,7 +96,8 @@ def _mult_rot_key_and_sum_ext(digits, index, cryptoContext):
     assert digits.is_ext == True
     norm_index = cryptoContext.norm_rot_index(index)
     swk = cryptoContext.get_rotation_key(norm_index)
-    sum_mult = F.cv_innerproduct(digits.cv0(), curr_limbs=digits.cur_limbs, context=cryptoContext,
+    special_mod_start = cryptoContext.config.MAX_RNS_LIMBS_BY_ROT_EVK.get(norm_index, cryptoContext.L)
+    sum_mult = F.cv_innerproduct(digits.cv0(), curr_limbs=digits.cur_limbs, special_mod_start=special_mod_start, context=cryptoContext,
                                  swk_bx=swk[0], swk_ax=swk[1])
     return digits.cipher_like(sum_mult, is_ext=True)
 

@@ -2,7 +2,7 @@ import functools
 from ..compiler.compiler import frontend
 from .debug_tool import *
 from .encode_tool import save_middle_encode, save_end_encode
-from ..utils import call_counter, profile_python_function
+from ..utils import call_counter, profile_python_function, key_counter_detailed, encode_counter_detailed
 
 def decorator_factory(func):
     @functools.wraps(func)
@@ -11,7 +11,16 @@ def decorator_factory(func):
         if func.__name__ == "homo_bootstrap":
             cryptoContext.inBS = True
         if cryptoContext.inBS:
-            result = func(*args, **kwargs)
+            config = cryptoContext.config
+            func1 = func
+            decorators = []
+            if func.__name__ == "homo_rotate" or func.__name__ == "eval_fast_rotate":
+                if config.COUNT_KEYS_DETAILED:
+                    decorators.append(key_counter_detailed)
+            for dec in decorators:
+                func1 = dec(func1)
+            result = func1(*args, **kwargs)
+
         else: # not in BS
             config = cryptoContext.config
             func1 = func
@@ -32,6 +41,12 @@ def decorator_factory(func):
                 decorators.append(save_middle_encode)
             if config.SAVE_END:
                 decorators.append(save_end_encode)
+            if func.__name__ == "homo_rotate" or func.__name__ == "eval_fast_rotate":
+                if config.COUNT_KEYS_DETAILED:
+                    decorators.append(key_counter_detailed)
+            if func.__name__ == "encode":
+                if config.COUNT_ENCODE_DETAILED:
+                    decorators.append(encode_counter_detailed)
             for dec in decorators:
                 func1 = dec(func1)
             result = func1(*args, **kwargs)

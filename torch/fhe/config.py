@@ -9,6 +9,8 @@ class Config:
         COMPARE_WITH_OPENFHE=False,
         TIME_OPS=False,
         COUNT_OPS=False,
+        COUNT_KEYS_DETAILED=False,
+        COUNT_ENCODE_DETAILED=False,
         ENCODE_BS_FFT=True,
         MAX_RNS_LIMBS_BY_ROT_EVK={},
         SAVE_MIDDLE=False,
@@ -22,6 +24,8 @@ class Config:
         self.COMPARE_WITH_OPENFHE = COMPARE_WITH_OPENFHE
         self.TIME_OPS=TIME_OPS
         self.COUNT_OPS=COUNT_OPS
+        self.COUNT_KEYS_DETAILED=COUNT_KEYS_DETAILED
+        self.COUNT_ENCODE_DETAILED=COUNT_ENCODE_DETAILED
         self.ENCODE_BS_FFT=ENCODE_BS_FFT
         self.MAX_RNS_LIMBS_BY_ROT_EVK = MAX_RNS_LIMBS_BY_ROT_EVK
 

@@ -8,6 +8,9 @@ from .client.gen_context import gen_contexts
 from .context import *
 import torch
 
+from torch.fhe.logger.key_counter_detailed import *
+from torch.fhe.logger.encode_counter_detailed import *
+
 # Global dictionary to accumulate execution time for each function
 execution_times = {}
 
@@ -80,7 +83,7 @@ def profile_pytorch_function(func):
         profiler_results = profiler.key_averages()
         if torch.cuda.is_available():
             print(profiler_results.table(sort_by="self_cuda_time_total"))
-        # print(profiler_results.table(sort_by="self_cpu_time_total"))
+        print(profiler_results.table(sort_by="self_cpu_time_total"))
 
         return result
 
@@ -142,6 +145,7 @@ def try_load_context(
         rescaleTech,
         config.label(),
     )
+    print("Loading context from: ", load_path)
 
     debug_load_path = (
         save_dir

@@ -26,37 +26,42 @@ void new_fit_to_native_vector_host(
     int64_t N,
     int64_t slots,
     int64_t gap,
-    int64_t cur_limbs // 相当于 CUDA 中的 gridDim.y，即每个 slot 扫描多少 limbs
-) {
+    int64_t cur_limbs,
+    bool is_ext,
+    int64_t sizeP) {
+  int total_limbs = cur_limbs + (is_ext ? sizeP : 0);
+  for (int64_t l = 0; l < total_limbs; ++l) {
+    uint64_t modulus = native_modulus[l];
+    uint64_t diff = max_int_diffs_ptr[l];
+    uint64_t ratio = barret_ratio_ptr[l];
+    uint64_t k = barret_k_ptr[l];
+    for (int64_t i = 0; i < slots; ++i) {
+      int64_t re =
+          static_cast<int64_t>(std::llround(inverse[2 * i] * scaling_factor));
+      int64_t im = static_cast<int64_t>(
+          std::llround(inverse[2 * i + 1] * scaling_factor));
+      if (re < 0)
+        re = MAX_64BIT_VALUE + re;
+      if (im < 0)
+        im = MAX_64BIT_VALUE + im;
+      uint64_t re_u = static_cast<uint64_t>(re);
+      uint64_t im_u = static_cast<uint64_t>(im);
+      re_u = barret_reduction_64_64(re_u, modulus, ratio, k);
+      im_u = barret_reduction_64_64(im_u, modulus, ratio, k);
 
-    for (int64_t l = 0; l < cur_limbs; ++l) {
-        uint64_t modulus = native_modulus[l];
-        uint64_t diff = max_int_diffs_ptr[l];
-        uint64_t ratio = barret_ratio_ptr[l];
-        uint64_t k = barret_k_ptr[l];
-        for (int64_t i = 0; i < slots; ++i) {
-    int64_t re = static_cast<int64_t>(std::llround(inverse[2 * i] * scaling_factor));
-    int64_t im = static_cast<int64_t>(std::llround(inverse[2 * i + 1] * scaling_factor));             
-    if (re < 0) re = MAX_64BIT_VALUE + re;
-    if (im < 0) im = MAX_64BIT_VALUE + im;
-    uint64_t re_u = static_cast<uint64_t>(re);
-    uint64_t im_u = static_cast<uint64_t>(im);
-    re_u = barret_reduction_64_64(re_u, modulus, ratio, k);
-    im_u = barret_reduction_64_64(im_u, modulus, ratio, k);
-
-    if (re > bigValueHf) {
+      if (re > bigValueHf) {
         re_u = sub_mod(re_u, diff, modulus);
-    }
-    if (im > bigValueHf) {
+      }
+      if (im > bigValueHf) {
         im_u = sub_mod(im_u, diff, modulus);
+      }
+      native_vec[l * N + gap * i] = re_u;
+      native_vec[l * N + gap * (i + slots)] = im_u;
     }
-    native_vec[l * N + gap * i] = re_u;
-    native_vec[l * N + gap * (i + slots)] = im_u;
-            }
-        }
+  }
 }
-    
-}
+
+} // namespace fhe
 namespace at::native {
 static void encode_template_cpu(
     Tensor& res,
@@ -99,7 +104,9 @@ static void encode_template_cpu(
               N,
               slots,
               gap,
-              cur_limbs);
+              cur_limbs,
+              is_ext,
+              sizeP);
         }
     });
     NTT_impl(
@@ -162,4 +169,4 @@ Tensor encode_cpu(
       power_of_roots);
   return out;
 }
-}
+}// namespace at::native

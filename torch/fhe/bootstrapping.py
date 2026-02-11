@@ -394,7 +394,10 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
 
     tmp = ciphertext
     tmp = homo_ops.force_rescale(tmp, tmp.noise_deg - 1, cryptoContext)
-    tmp = adjust_ciphertext(tmp, correction, L0, cryptoContext)
+
+    needs_boot_adjust = getattr(cryptoContext, "needs_boot_adjust", True)
+    if needs_boot_adjust:
+        tmp = adjust_ciphertext(tmp, correction, L0, cryptoContext)
 
     # We only use the level 0 ciphertext here. All other towers are automatically ignored to make
     # CKKS bootstrapping faster.

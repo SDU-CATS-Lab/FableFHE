@@ -189,6 +189,7 @@ def parse_content_map(gpufhe_content_map, device, config):
         max_num_moduli,
         secretKeyDist,
         sigma,
+        True,
         False,
         False,
         primes,
@@ -267,6 +268,7 @@ class Context:
         max_num_moduli,
         secretKeyDist,
         sigma,
+        needs_boot_adjust,
         inBS,
         in_check_period,
         primes,
@@ -324,6 +326,7 @@ class Context:
 
         self.device = device
         self.config = config
+        self.needs_boot_adjust = needs_boot_adjust
         self.inBS = inBS
         self.in_check_period = in_check_period
 
@@ -457,6 +460,7 @@ class Context:
             self.max_num_moduli,
             self.secretKeyDist,
             self.sigma,
+            self.needs_boot_adjust,
             self.inBS,
             self.in_check_period,
             self.primes,

@@ -792,8 +792,9 @@ def homo_mul_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
 
     if cipher.is_ext:
         if (
-            cipher.cur_limbs != plaintext.cur_limbs
-            or cipher.noise_deg != plaintext.noise_deg
+            # cipher.cur_limbs != plaintext.cur_limbs # to support requirement for bootstrapping with different remaining limbs
+            # or
+            cipher.noise_deg != plaintext.noise_deg
             or cipher.scaling_factor != plaintext.scaling_factor
             or cipher.is_ext != plaintext.is_ext
         ):
@@ -1129,6 +1130,10 @@ def slot_resize(x, slots, cryptoContext):
 def pairwise_mac(cipher, plaintext, number_ciphers, cryptoContext):
     # assert cipher.cv.shape[1] == plaintext.cv.shape[1]
     # print("cipher size", cipher.cv.shape, "plaintext size", plaintext.cv.shape)
+    if cipher.is_ext and (cipher.cur_limbs != plaintext.cur_limbs):
+        cv_ = torch.cat([plaintext.cv0()[:, :, :cipher.cur_limbs, :], plaintext.cv0()[:, :, plaintext.cur_limbs:, :]], dim=2)
+        tmp_pt = plaintext.cipher_like(cv_)
+        plaintext = tmp_pt
     res = torch.batched_pairwise_mac(
         cipher.cv,
         plaintext.cv,
@@ -1150,6 +1155,10 @@ def pairwise_mac(cipher, plaintext, number_ciphers, cryptoContext):
 def batched_pairwise_mac(cipher, plaintext, number_batches, number_ciphers, cryptoContext):
     # assert cipher.cv.shape[1] == plaintext.cv.shape[1]
     # print("cipher size", cipher.cv.shape, "plaintext size", plaintext.cv.shape)
+    if cipher.is_ext and (cipher.cur_limbs != plaintext.cur_limbs):
+        cv_ = torch.cat([plaintext.cv0()[:, :, :cipher.cur_limbs, :], plaintext.cv0()[:, :, plaintext.cur_limbs:, :]], dim=2)
+        tmp_pt = plaintext.cipher_like(cv_)
+        plaintext = tmp_pt
     res = torch.batched_pairwise_mac(
         cipher.cv,
         plaintext.cv,

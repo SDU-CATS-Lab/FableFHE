@@ -76,12 +76,12 @@ def switch_context_example(
     cipherxcpu, cipher_openfhe = openfhe_context.encrypt(xcpu, "cpu", 1, openfhe_context.depth - 1, (1 << logBsSlots))
     cipherxgpu, cipher_openfhexgpu = openfhe_context.encrypt(xgpu, "cuda", 1, openfhe_context.depth - 1, (1 << logBsSlots))
     cipher_cpu = cipherxcpu.deep_copy()
-    cipher_cpu.cv = [cv.cpu() for cv in cipher_cpu.cv]
+    cipher_cpu.cv = cipher_cpu.cv.cpu()
     a=cryptoContext.cpu()
     result2 = eval_bootstrap(cipher_cpu, a.L, logBsSlots_list[0], levelBudget_list[0], a)
 
     cipher_gpu = cipherxgpu.deep_copy()
-    cipher_gpu.cv = [cv.cuda() for cv in cipher_gpu.cv]
+    cipher_gpu.cv = cipher_gpu.cv.cuda()
     b=cryptoContext.cuda()
     result4 = eval_bootstrap(cipher_gpu, b.L, logBsSlots_list[0], levelBudget_list[0], b)
 
@@ -458,6 +458,7 @@ def encode_test_case(
         utils.try_load_context(maxLevelsRemaining, [], logBsSlots_list, logN, dnum, dcrtBits, firstMod,
                                levelBudget_list, "UNIFORM_TERNARY", rescaleTech, device, save_dir=save_dir,
                                config=config))
+    cryptoContext.DIRECT_LOAD = False
     ############
     ## test 1 ##
     ############
@@ -1136,8 +1137,7 @@ def slim_bs_test_case(
 ##############
 
 if __name__ == "__main__":
-    # fixme:　cpu is not supported for now
-    # switch_context_example()
+    switch_context_example()
     # test_homoaddtime()
     # app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
 
@@ -1147,8 +1147,8 @@ if __name__ == "__main__":
     # # hybrid_bs_test_case() # todo: to be supported
 
     for rescaleTech in ["FLEXIBLEAUTO", "FIXEDAUTO", "FIXEDMANUAL"]:
-        # for device in ["cuda", "cpu"]:
-        for device in ["cuda"]:
+        for device in ["cuda", "cpu"]:
+        # for device in ["cuda"]:
             print("==========={}, {}, {}============".format(rescaleTech, device, "app_without_bs_example_debug"))
             app_without_bs_example_debug(rescaleTech = rescaleTech, device=device)
 

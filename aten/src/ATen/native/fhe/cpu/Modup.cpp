@@ -7,6 +7,9 @@
 #include <ATen/ops/empty.h>
 #include <ATen/ops/zeros.h>
 #include <omp.h>
+#ifdef USE_AVX512
+#include <immintrin.h>
+#endif
 
 #include <cstring>
 
@@ -38,8 +41,48 @@ void modup_step_two_cpu(
     int64_t end_length) {
   const int64_t gap = L - curr_limbs;
   const int max_threads = omp_get_max_threads();
-#pragma omp parallel for collapse(2) schedule(static) num_threads(max_threads)
+#pragma omp parallel for schedule(static) num_threads(max_threads)
   for (int64_t out_iter = 0; out_iter < end_length; ++out_iter) {
+    const int64_t out_idx = out_iter + ((out_iter >= begin_idx) ? group_size : 0);
+    const int64_t prime_idx =
+        out_idx +
+        (((out_idx >= 0 && out_idx < begin_idx) ||
+          (out_idx >= (begin_idx + group_size) && out_idx < curr_limbs))
+             ? 0
+             : gap);
+    const auto prime = primes[prime_idx];
+    const auto barret_ratio = barret_ratios[prime_idx];
+    const auto barret_k = barret_ks[prime_idx];
+
+#ifdef USE_AVX512
+    const __m512i prime_vec = _mm512_set1_epi64(prime);
+    const __m512i ratio_vec = _mm512_set1_epi64(barret_ratio);
+    int64_t degree_idx = 0;
+    for (; degree_idx + 8 <= N; degree_idx += 8) {
+      __m512i accum_lo = _mm512_setzero_si512();
+      __m512i accum_hi = _mm512_setzero_si512();
+      for (int64_t i = 0; i < group_size; ++i) {
+        const __m512i op1_vec = _mm512_loadu_si512(&from[i * N + degree_idx]);
+        const __m512i op2_vec = _mm512_set1_epi64(hat_mod_end[out_iter * alpha + i]);
+        const __m512i mul_lo = _mm512_mullo_epi64(op1_vec, op2_vec);
+        const __m512i mul_hi = fhe::avx_umul64hi(op1_vec, op2_vec);
+        fhe::avx512_add_u128(accum_lo, accum_hi, mul_lo, mul_hi, accum_lo, accum_hi);
+      }
+      const __m512i out_vec = fhe::barret_reduction_128_64_avx512(
+          accum_lo, accum_hi, prime_vec, ratio_vec, static_cast<unsigned>(barret_k));
+      _mm512_storeu_si512(&to[out_idx * N + degree_idx], out_vec);
+    }
+    for (; degree_idx < N; ++degree_idx) {
+      __uint128_t accum{0};
+      for (int64_t i = 0; i < group_size; ++i) {
+        const uint64_t op1 = from[i * N + degree_idx];
+        const uint64_t op2 = hat_mod_end[out_iter * alpha + i];
+        accum += static_cast<__uint128_t>(op1) * op2;
+      }
+      to[out_idx * N + degree_idx] = fhe::barret_reduction_128_64(
+          accum, prime, barret_ratio, static_cast<unsigned>(barret_k));
+    }
+#else
     for (int64_t degree_idx = 0; degree_idx < N; ++degree_idx) {
       __uint128_t accum{0};
       for (int64_t i = 0; i < group_size; ++i) {
@@ -47,21 +90,10 @@ void modup_step_two_cpu(
         const uint64_t op2 = hat_mod_end[out_iter * alpha + i];
         accum += static_cast<__uint128_t>(op1) * op2;
       }
-
-      const int64_t out_idx = out_iter + ((out_iter >= begin_idx) ? group_size : 0);
-      const int64_t prime_idx =
-          out_idx +
-          (((out_idx >= 0 && out_idx < begin_idx) ||
-            (out_idx >= (begin_idx + group_size) && out_idx < curr_limbs))
-               ? 0
-               : gap);
-
-      const auto prime = primes[prime_idx];
-      const auto barret_ratio = barret_ratios[prime_idx];
-      const auto barret_k = barret_ks[prime_idx];
       to[out_idx * N + degree_idx] = fhe::barret_reduction_128_64(
           accum, prime, barret_ratio, static_cast<unsigned>(barret_k));
     }
+#endif
   }
 }
 

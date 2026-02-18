@@ -7,6 +7,9 @@
 #include <ATen/ops/empty.h>
 #include <ATen/ops/zeros.h>
 #include <omp.h>
+#ifdef USE_AVX512
+#include <immintrin.h>
+#endif
 
 #include "ATen/native/fhe/cpu/CommonOperation.h"
 #include "ATen/native/fhe/cpu/NttImpl.h"
@@ -100,6 +103,35 @@ void moddown_impl(
         const auto ratio = barret_ratio_ptr[out_idx];
         const auto k = barret_k_ptr[out_idx];
 
+#ifdef USE_AVX512
+        const __m512i prime_vec = _mm512_set1_epi64(prime);
+        const __m512i ratio_vec = _mm512_set1_epi64(ratio);
+        size_t degree_idx = 0;
+        for (; degree_idx + 8 <= N; degree_idx += 8) {
+          __m512i accum_lo = _mm512_setzero_si512();
+          __m512i accum_hi = _mm512_setzero_si512();
+          for (size_t i = 0; i < sizeP; ++i) {
+            const __m512i op1_vec = _mm512_loadu_si512(&ptr[i * N + degree_idx]);
+            const __m512i op2_vec = _mm512_set1_epi64(hat_mod_end[out_idx * sizeP + i]);
+            const __m512i mul_lo = _mm512_mullo_epi64(op1_vec, op2_vec);
+            const __m512i mul_hi = fhe::avx_umul64hi(op1_vec, op2_vec);
+            fhe::avx512_add_u128(accum_lo, accum_hi, mul_lo, mul_hi, accum_lo, accum_hi);
+          }
+          const __m512i out_vec = fhe::barret_reduction_128_64_avx512(
+              accum_lo, accum_hi, prime_vec, ratio_vec, static_cast<unsigned>(k));
+          _mm512_storeu_si512(&to[degree_idx], out_vec);
+        }
+        for (; degree_idx < N; ++degree_idx) {
+          __uint128_t accum{0};
+          for (size_t i = 0; i < sizeP; ++i) {
+            const uint64_t op1 = ptr[i * N + degree_idx];
+            const uint64_t op2 = hat_mod_end[out_idx * sizeP + i];
+            accum += static_cast<__uint128_t>(op1) * op2;
+          }
+          to[degree_idx] = fhe::barret_reduction_128_64(
+              accum, prime, ratio, static_cast<unsigned>(k));
+        }
+#else
         for (size_t degree_idx = 0; degree_idx < N; ++degree_idx) {
           __uint128_t accum{0};
           for (size_t i = 0; i < sizeP; ++i) {
@@ -111,6 +143,7 @@ void moddown_impl(
           to[degree_idx] =
               fhe::barret_reduction_128_64(accum, prime, ratio, static_cast<unsigned>(k));
         }
+#endif
       }
     }
   }

@@ -8,6 +8,9 @@
 #include <ATen/ops/stack.h>
 #include <ATen/ops/zeros.h>
 #include <omp.h>
+#ifdef USE_AVX512
+#include <immintrin.h>
+#endif
 #include "ATen/native/fhe/cpu/Utils.h"
 
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
@@ -69,15 +72,76 @@ static void innerproduct_template(
   const int64_t out_stride = length * N;
 
   const int max_threads = omp_get_max_threads();
-#pragma omp parallel for collapse(3) schedule(static) num_threads(max_threads)
+#pragma omp parallel for collapse(2) schedule(static) num_threads(max_threads)
   for (int64_t batch_id = 0; batch_id < batch; ++batch_id) {
     for (int64_t idx = 0; idx < length; ++idx) {
-      for (int64_t n = 0; n < N; ++n) {
-        const int64_t prime_idx = (idx < curr_limbs) ? 0 : prime_gap;
-        const int64_t swk_idx = (idx < curr_limbs) ? 0 : swk_gap;
-        const int64_t reduce_prime_idx = idx + prime_idx;
-        const int64_t swk_prime_idx = idx + swk_idx;
+      const int64_t prime_idx = (idx < curr_limbs) ? 0 : prime_gap;
+      const int64_t swk_idx = (idx < curr_limbs) ? 0 : swk_gap;
+      const int64_t reduce_prime_idx = idx + prime_idx;
+      const int64_t swk_prime_idx = idx + swk_idx;
+      const auto prime = primes_ptr[reduce_prime_idx];
+      const auto ratio = barret_ratio_ptr[reduce_prime_idx];
+      const auto k = barret_k_ptr[reduce_prime_idx];
 
+#ifdef USE_AVX512
+      const __m512i prime_vec = _mm512_set1_epi64(prime);
+      const __m512i ratio_vec = _mm512_set1_epi64(ratio);
+      int64_t n = 0;
+      for (; n + 8 <= N; n += 8) {
+        __m512i accum_ax_lo = _mm512_setzero_si512();
+        __m512i accum_ax_hi = _mm512_setzero_si512();
+        __m512i accum_bx_lo = _mm512_setzero_si512();
+        __m512i accum_bx_hi = _mm512_setzero_si512();
+
+        for (int64_t beta_idx = 0; beta_idx < beta; ++beta_idx) {
+          const int64_t in_off =
+              batch_id * batch_stride + (beta_idx * length + idx) * N + n;
+          const int64_t swk_off =
+              (beta_idx * mult_length + swk_prime_idx) * N + n;
+
+          const __m512i op1_vec = _mm512_loadu_si512(&in_ptr[in_off]);
+          const __m512i op2_ax_vec = _mm512_loadu_si512(&ax_ptr[swk_off]);
+          const __m512i op2_bx_vec = _mm512_loadu_si512(&bx_ptr[swk_off]);
+
+          const __m512i mul_ax_lo = _mm512_mullo_epi64(op1_vec, op2_ax_vec);
+          const __m512i mul_ax_hi = fhe::avx_umul64hi(op1_vec, op2_ax_vec);
+          const __m512i mul_bx_lo = _mm512_mullo_epi64(op1_vec, op2_bx_vec);
+          const __m512i mul_bx_hi = fhe::avx_umul64hi(op1_vec, op2_bx_vec);
+
+          fhe::avx512_add_u128(
+              accum_ax_lo, accum_ax_hi, mul_ax_lo, mul_ax_hi, accum_ax_lo, accum_ax_hi);
+          fhe::avx512_add_u128(
+              accum_bx_lo, accum_bx_hi, mul_bx_lo, mul_bx_hi, accum_bx_lo, accum_bx_hi);
+        }
+
+        const __m512i out_ax_vec = fhe::barret_reduction_128_64_avx512(
+            accum_ax_lo, accum_ax_hi, prime_vec, ratio_vec, static_cast<unsigned>(k));
+        const __m512i out_bx_vec = fhe::barret_reduction_128_64_avx512(
+            accum_bx_lo, accum_bx_hi, prime_vec, ratio_vec, static_cast<unsigned>(k));
+
+        _mm512_storeu_si512(&out_ax_ptr[batch_id * out_stride + idx * N + n], out_ax_vec);
+        _mm512_storeu_si512(&out_bx_ptr[batch_id * out_stride + idx * N + n], out_bx_vec);
+      }
+      for (; n < N; ++n) {
+        __uint128_t accum_ax{0};
+        __uint128_t accum_bx{0};
+        for (int64_t beta_idx = 0; beta_idx < beta; ++beta_idx) {
+          const int64_t in_off =
+              batch_id * batch_stride + (beta_idx * length + idx) * N + n;
+          const int64_t swk_off =
+              (beta_idx * mult_length + swk_prime_idx) * N + n;
+
+          accum_ax += static_cast<__uint128_t>(in_ptr[in_off]) * ax_ptr[swk_off];
+          accum_bx += static_cast<__uint128_t>(in_ptr[in_off]) * bx_ptr[swk_off];
+        }
+
+        out_ax_ptr[batch_id * out_stride + idx * N + n] = fhe::barret_reduction_128_64(
+            accum_ax, prime, ratio, static_cast<unsigned>(k));
+        out_bx_ptr[batch_id * out_stride + idx * N + n] = fhe::barret_reduction_128_64(
+            accum_bx, prime, ratio, static_cast<unsigned>(k));
+      }
+#else
+      for (int64_t n = 0; n < N; ++n) {
         __uint128_t accum_ax{0};
         __uint128_t accum_bx{0};
         for (int64_t beta_idx = 0; beta_idx < beta; ++beta_idx) {
@@ -93,15 +157,12 @@ static void innerproduct_template(
           accum_bx += static_cast<__uint128_t>(op1) * op2_bx;
         }
 
-        const auto prime = primes_ptr[reduce_prime_idx];
-        const auto ratio = barret_ratio_ptr[reduce_prime_idx];
-        const auto k = barret_k_ptr[reduce_prime_idx];
-
         out_ax_ptr[batch_id * out_stride + idx * N + n] = fhe::barret_reduction_128_64(
             accum_ax, prime, ratio, static_cast<unsigned>(k));
         out_bx_ptr[batch_id * out_stride + idx * N + n] = fhe::barret_reduction_128_64(
             accum_bx, prime, ratio, static_cast<unsigned>(k));
       }
+#endif
     }
   }
 }

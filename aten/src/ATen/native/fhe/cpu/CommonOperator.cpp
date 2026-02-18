@@ -7,6 +7,9 @@
 #include <ATen/ops/empty.h>
 #include <ATen/ops/zeros.h>
 #include <omp.h>
+#ifdef USE_AVX512
+#include <immintrin.h>
+#endif
 
 #include "ATen/native/fhe/cpu/CommonOperation.h"
 #include "ATen/native/fhe/cpu/NttImpl.h"
@@ -67,6 +70,28 @@ void const_mult_batch(
         const uint64_t cnst = op2_ptr[limb];
         const uint64_t cnst_psinv = op2_psinv_ptr[limb];
 
+#ifdef USE_AVX512
+        const __m512i prime_vec = _mm512_set1_epi64(prime);
+        const __m512i cnst_vec = _mm512_set1_epi64(cnst);
+        const __m512i cnst_psinv_vec = _mm512_set1_epi64(cnst_psinv);
+        size_t n = 0;
+        for (; n + 8 <= N; n += 8) {
+          const __m512i in_vec = _mm512_loadu_si512(&in_base[n]);
+          __m512i out_vec = fhe::mul_and_reduce_shoup_avx512_full(
+              in_vec, cnst_vec, cnst_psinv_vec, prime_vec);
+          const __mmask8 ge_mask =
+              _mm512_cmp_epu64_mask(out_vec, prime_vec, _MM_CMPINT_GE);
+          out_vec = _mm512_mask_sub_epi64(out_vec, ge_mask, out_vec, prime_vec);
+          _mm512_storeu_si512(&out_base[n], out_vec);
+        }
+        for (; n < N; ++n) {
+          uint64_t out = fhe::mul_and_reduce_shoup(in_base[n], cnst, cnst_psinv, prime);
+          if (out >= prime) {
+            out -= prime;
+          }
+          out_base[n] = out;
+        }
+#else
         for (size_t n = 0; n < N; ++n) {
           uint64_t out = fhe::mul_and_reduce_shoup(in_base[n], cnst, cnst_psinv, prime);
           if (out >= prime) {
@@ -74,6 +99,7 @@ void const_mult_batch(
           }
           out_base[n] = out;
         }
+#endif
       }
     }
   }
@@ -143,21 +169,45 @@ void const_mult_batch_(
   const auto* primes_ptr = primes.data_ptr<uint64_t>();
 
   const int max_threads = omp_get_max_threads();
-#pragma omp parallel for collapse(2) schedule(static) num_threads(max_threads)
+#pragma omp parallel for schedule(static) num_threads(max_threads)
   for (int64_t limb = 0; limb < batch; ++limb) {
-    for (int64_t n = 0; n < param_degree; ++n) {
-      const int64_t op2_idx = start_op2_idx + limb;
-      const int64_t prime_idx = start_prime_idx + limb;
-      const int64_t in_idx = (start_op1_idx + limb) * param_degree + n;
+    const int64_t op2_idx = start_op2_idx + limb;
+    const int64_t prime_idx = start_prime_idx + limb;
+    const int64_t base_idx = (start_op1_idx + limb) * param_degree;
+    const uint64_t prime = primes_ptr[prime_idx];
+    const uint64_t cnst = op2_ptr[op2_idx];
+    const uint64_t cnst_psinv = op2_psinv_ptr[op2_idx];
 
-      const uint64_t prime = primes_ptr[prime_idx];
-      uint64_t out = fhe::mul_and_reduce_shoup(
-          op1_ptr[in_idx], op2_ptr[op2_idx], op2_psinv_ptr[op2_idx], prime);
+#ifdef USE_AVX512
+    const __m512i prime_vec = _mm512_set1_epi64(prime);
+    const __m512i cnst_vec = _mm512_set1_epi64(cnst);
+    const __m512i cnst_psinv_vec = _mm512_set1_epi64(cnst_psinv);
+    int64_t n = 0;
+    for (; n + 8 <= param_degree; n += 8) {
+      const __m512i in_vec = _mm512_loadu_si512(&op1_ptr[base_idx + n]);
+      __m512i out_vec =
+          fhe::mul_and_reduce_shoup_avx512_full(in_vec, cnst_vec, cnst_psinv_vec, prime_vec);
+      const __mmask8 ge_mask =
+          _mm512_cmp_epu64_mask(out_vec, prime_vec, _MM_CMPINT_GE);
+      out_vec = _mm512_mask_sub_epi64(out_vec, ge_mask, out_vec, prime_vec);
+      _mm512_storeu_si512(&res_ptr[base_idx + n], out_vec);
+    }
+    for (; n < param_degree; ++n) {
+      uint64_t out = fhe::mul_and_reduce_shoup(op1_ptr[base_idx + n], cnst, cnst_psinv, prime);
       if (out >= prime) {
         out -= prime;
       }
-      res_ptr[in_idx] = out;
+      res_ptr[base_idx + n] = out;
     }
+#else
+    for (int64_t n = 0; n < param_degree; ++n) {
+      uint64_t out = fhe::mul_and_reduce_shoup(op1_ptr[base_idx + n], cnst, cnst_psinv, prime);
+      if (out >= prime) {
+        out -= prime;
+      }
+      res_ptr[base_idx + n] = out;
+    }
+#endif
   }
 }
 

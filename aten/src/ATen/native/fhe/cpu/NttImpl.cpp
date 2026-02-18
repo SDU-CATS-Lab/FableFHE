@@ -1,6 +1,9 @@
 #include "ATen/native/fhe/cpu/NttImpl.h"
 
 #include <omp.h>
+#ifdef USE_AVX512
+#include <immintrin.h>
+#endif
 
 namespace {
 
@@ -52,7 +55,21 @@ inline void intt_single_poly(
     for (uint32_t i = 0; i < m; ++i) {
       const auto omega = inverse_power_of_roots_div_two[i + m];
       const auto preconOmega = inverse_scaled_power_of_roots_div_two[i + m];
-      for (uint32_t j1 = (i << logt), j2 = j1 + t; j1 < j2; ++j1) {
+      uint32_t j1 = (i << logt);
+      const uint32_t j2 = j1 + t;
+#ifdef USE_AVX512
+      const __m512i vec_omega = _mm512_set1_epi64(omega);
+      const __m512i vec_precon = _mm512_set1_epi64(preconOmega);
+      const __m512i vec_modulus = _mm512_set1_epi64(modulus);
+      for (; j1 + 8 <= j2; j1 += 8) {
+        __m512i vec_lo = _mm512_loadu_si512(&out[j1]);
+        __m512i vec_hi = _mm512_loadu_si512(&out[j1 + t]);
+        fhe::butt_intt_local_avx512(vec_lo, vec_hi, vec_omega, vec_precon, vec_modulus);
+        _mm512_storeu_si512(&out[j1], vec_lo);
+        _mm512_storeu_si512(&out[j1 + t], vec_hi);
+      }
+#endif
+      for (; j1 < j2; ++j1) {
         auto loVal = out[j1];
         auto hiVal = out[j1 + t];
         fhe::butt_intt_local(loVal, hiVal, omega, preconOmega, modulus);
@@ -65,7 +82,24 @@ inline void intt_single_poly(
   const auto omega = inverse_power_of_roots_div_two[1];
   const auto preconOmega = inverse_scaled_power_of_roots_div_two[1];
   const uint32_t j2 = n >> 1;
-  for (uint32_t j1 = 0; j1 < j2; ++j1) {
+  uint32_t j1 = 0;
+#ifdef USE_AVX512
+  const __m512i vec_omega = _mm512_set1_epi64(omega);
+  const __m512i vec_precon = _mm512_set1_epi64(preconOmega);
+  const __m512i vec_modulus = _mm512_set1_epi64(modulus);
+  for (; j1 + 8 <= j2; j1 += 8) {
+    __m512i vec_lo = _mm512_loadu_si512(&out[j1]);
+    __m512i vec_hi = _mm512_loadu_si512(&out[j1 + j2]);
+    fhe::butt_intt_local_avx512(vec_lo, vec_hi, vec_omega, vec_precon, vec_modulus);
+    const __mmask8 lo_gt = _mm512_cmp_epu64_mask(vec_lo, vec_modulus, _MM_CMPINT_GT);
+    const __mmask8 hi_gt = _mm512_cmp_epu64_mask(vec_hi, vec_modulus, _MM_CMPINT_GT);
+    vec_lo = _mm512_mask_sub_epi64(vec_lo, lo_gt, vec_lo, vec_modulus);
+    vec_hi = _mm512_mask_sub_epi64(vec_hi, hi_gt, vec_hi, vec_modulus);
+    _mm512_storeu_si512(&out[j1], vec_lo);
+    _mm512_storeu_si512(&out[j1 + j2], vec_hi);
+  }
+#endif
+  for (; j1 < j2; ++j1) {
     auto loVal = out[j1];
     auto hiVal = out[j1 + j2];
     fhe::butt_intt_local(loVal, hiVal, omega, preconOmega, modulus);
@@ -101,7 +135,21 @@ inline void ntt_single_poly(
     for (uint32_t i = 0; i < m; ++i) {
       const auto omega = power_of_roots[i + m];
       const auto preconOmega = power_of_roots_shoup[i + m];
-      for (uint32_t j1 = (i << logt), j2 = j1 + t; j1 < j2; ++j1) {
+      uint32_t j1 = (i << logt);
+      const uint32_t j2 = j1 + t;
+#ifdef USE_AVX512
+      const __m512i vec_omega = _mm512_set1_epi64(omega);
+      const __m512i vec_precon = _mm512_set1_epi64(preconOmega);
+      const __m512i vec_modulus = _mm512_set1_epi64(modulus);
+      for (; j1 + 8 <= j2; j1 += 8) {
+        __m512i vec_a = _mm512_loadu_si512(&data[j1]);
+        __m512i vec_b = _mm512_loadu_si512(&data[j1 + t]);
+        fhe::butt_ntt_local_avx512(vec_a, vec_b, vec_omega, vec_precon, vec_modulus);
+        _mm512_storeu_si512(&data[j1], vec_a);
+        _mm512_storeu_si512(&data[j1 + t], vec_b);
+      }
+#endif
+      for (; j1 < j2; ++j1) {
         auto a1 = data[j1];
         auto b1 = data[j1 + t];
         fhe::butt_ntt_local(a1, b1, omega, preconOmega, modulus);

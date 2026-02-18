@@ -329,7 +329,7 @@ class __FOR_SAVE_ONLY_Context:
         self.moduliQ_scalar = np.array(self.moduliQ_scalar, dtype=np.uint64)
         self.moduliP_scalar = np.array(self.moduliP_scalar, dtype=np.uint64)
 
-        self.max_int_diffs = np.array([(9223372036854775295 - p) % p for p in np.concat((self.moduliQ_scalar, self.moduliP_scalar)).tolist()], dtype=np.uint64)
+        self.max_int_diffs = np.array([(9223372036854775295 - p) % p for p in np.concatenate((self.moduliQ_scalar, self.moduliP_scalar)).tolist()], dtype=np.uint64)
 
         PInvModq = np.array(PInvModq, dtype=np.uint64)
 

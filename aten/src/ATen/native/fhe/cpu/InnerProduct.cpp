@@ -33,8 +33,27 @@ static void innerproduct_template(
   const int64_t sizeQP = primes.numel();
   const int64_t sizeP = sizeQP - L;
   const int64_t length = curr_limbs + sizeP;
-  const int64_t mult_length = L + sizeP;
-  const int64_t gap = special_mod_start - curr_limbs;
+  const int64_t mult_length = special_mod_start + sizeP;
+  const int64_t prime_gap = L - curr_limbs;
+  const int64_t swk_gap = special_mod_start - curr_limbs;
+  TORCH_INTERNAL_ASSERT(
+      special_mod_start >= curr_limbs,
+      "special_mod_start must be >= curr_limbs");
+  TORCH_INTERNAL_ASSERT(
+      special_mod_start <= L,
+      "special_mod_start must be <= L");
+  TORCH_INTERNAL_ASSERT(bx.dim() == 3, "bx must be [beta, mult_length, N]");
+  TORCH_INTERNAL_ASSERT(ax.dim() == 3, "ax must be [beta, mult_length, N]");
+  TORCH_INTERNAL_ASSERT(
+      bx.sizes() == ax.sizes(),
+      "bx and ax must have identical shapes");
+  TORCH_INTERNAL_ASSERT(
+      bx.size(0) >= beta,
+      "bx/ax beta dimension must be >= ceil(curr_limbs / alpha)");
+  TORCH_INTERNAL_ASSERT(
+      bx.size(1) >= mult_length,
+      "bx/ax modulus dimension must be >= special_mod_start + sizeP");
+  TORCH_INTERNAL_ASSERT(bx.size(2) == N, "bx/ax last dimension must equal N");
 
   const auto* in_ptr = in.data_ptr<uint64_t>();
   const auto* ax_ptr = ax.data_ptr<uint64_t>();
@@ -54,8 +73,10 @@ static void innerproduct_template(
   for (int64_t batch_id = 0; batch_id < batch; ++batch_id) {
     for (int64_t idx = 0; idx < length; ++idx) {
       for (int64_t n = 0; n < N; ++n) {
-        const int64_t prime_idx = (idx < curr_limbs) ? 0 : gap;
+        const int64_t prime_idx = (idx < curr_limbs) ? 0 : prime_gap;
+        const int64_t swk_idx = (idx < curr_limbs) ? 0 : swk_gap;
         const int64_t reduce_prime_idx = idx + prime_idx;
+        const int64_t swk_prime_idx = idx + swk_idx;
 
         __uint128_t accum_ax{0};
         __uint128_t accum_bx{0};
@@ -63,7 +84,7 @@ static void innerproduct_template(
           const int64_t in_off =
               batch_id * batch_stride + (beta_idx * length + idx) * N + n;
           const int64_t swk_off =
-              (beta_idx * mult_length + reduce_prime_idx) * N + n;
+              (beta_idx * mult_length + swk_prime_idx) * N + n;
 
           const uint64_t op1 = in_ptr[in_off];
           const uint64_t op2_ax = ax_ptr[swk_off];
@@ -139,39 +160,70 @@ static void innerproduct_broadcast_cipher_template(
     const Tensor& barret_k,
     const Tensor& workspace) {
   (void)workspace;
-  (void)special_mod_start;
   const int64_t beta = (curr_limbs + alpha - 1) / alpha;
   const int64_t sizeQP = primes.numel();
   const int64_t sizeP = sizeQP - L;
   const int64_t length = curr_limbs + sizeP;
-  const int64_t mult_length = L + sizeP;
-  const int64_t gap = L - curr_limbs;
 
   const auto* in_ptr = in.data_ptr<uint64_t>();
   auto* out_ptr = out.data_ptr<uint64_t>();
   const auto* primes_ptr = primes.data_ptr<uint64_t>();
   const auto* barret_ratio_ptr = barret_ratio.data_ptr<uint64_t>();
   const auto* barret_k_ptr = barret_k.data_ptr<uint64_t>();
+  const auto* special_mod_start_ptr = special_mod_start.data_ptr<int64_t>();
 
   TORCH_INTERNAL_ASSERT(swks.size() > 0, "swks must not be empty");
-  const int64_t swk_off =
-      swks[0].sizes()[1] * swks[0].sizes()[2] * swks[0].sizes()[3];
+  TORCH_INTERNAL_ASSERT(
+      special_mod_start.device() == in.device(),
+      "special_mod_start must be on same device as in");
+  TORCH_INTERNAL_ASSERT(
+      special_mod_start.numel() == static_cast<int64_t>(swks.size()),
+      "special_mod_start numel must equal swks.size()");
+  for (int64_t swk_idx = 0; swk_idx < static_cast<int64_t>(swks.size()); ++swk_idx) {
+    TORCH_INTERNAL_ASSERT(
+        swks[swk_idx].dim() == 4,
+        "swk tensor must have shape [2, beta, mult_length, N]");
+    const auto sizes = swks[swk_idx].sizes();
+    TORCH_INTERNAL_ASSERT(sizes[0] == 2, "swk first dimension must be 2 (bx/ax)");
+    TORCH_INTERNAL_ASSERT(
+        special_mod_start_ptr[swk_idx] >= curr_limbs,
+        "special_mod_start[swk_idx] must be >= curr_limbs");
+    TORCH_INTERNAL_ASSERT(
+        special_mod_start_ptr[swk_idx] <= L,
+        "special_mod_start[swk_idx] must be <= L");
+    TORCH_INTERNAL_ASSERT(
+        sizes[1] >= beta,
+        "swk beta dimension must be >= ceil(curr_limbs / alpha)");
+    TORCH_INTERNAL_ASSERT(sizes[3] == N, "swk last dimension must equal N");
+    const int64_t expected_mult_length = special_mod_start_ptr[swk_idx] + sizeP;
+    TORCH_INTERNAL_ASSERT(
+        sizes[2] >= expected_mult_length,
+        "swk modulus dimension must be >= special_mod_start[swk_idx] + sizeP");
+  }
 
   const int max_threads = omp_get_max_threads();
 #pragma omp parallel for collapse(3) schedule(static) num_threads(max_threads)
   for (int64_t swk_idx = 0; swk_idx < static_cast<int64_t>(swks.size()); ++swk_idx) {
     for (int64_t idx = 0; idx < length; ++idx) {
       for (int64_t n = 0; n < N; ++n) {
-        const int64_t prime_idx = (idx < curr_limbs) ? 0 : gap;
+        const int64_t swk_special_mod_start = special_mod_start_ptr[swk_idx];
+        const int64_t prime_gap = L - curr_limbs;
+        const int64_t swk_gap = swk_special_mod_start - curr_limbs;
+        const int64_t mult_length = swk_special_mod_start + sizeP;
+        const int64_t prime_idx = (idx < curr_limbs) ? 0 : prime_gap;
+        const int64_t swk_idx_delta = (idx < curr_limbs) ? 0 : swk_gap;
         const int64_t reduce_prime_idx = idx + prime_idx;
+        const int64_t swk_prime_idx = idx + swk_idx_delta;
 
         __uint128_t accum_ax{0};
         __uint128_t accum_bx{0};
 
+        const int64_t swk_off =
+            swks[swk_idx].sizes()[1] * swks[swk_idx].sizes()[2] * swks[swk_idx].sizes()[3];
         const auto* swk_ptr = swks[swk_idx].data_ptr<uint64_t>();
         for (int64_t beta_idx = 0; beta_idx < beta; ++beta_idx) {
           const int64_t in_off = (beta_idx * length + idx) * N + n;
-          const int64_t swk_off_base = (beta_idx * mult_length + reduce_prime_idx) * N + n;
+          const int64_t swk_off_base = (beta_idx * mult_length + swk_prime_idx) * N + n;
 
           const uint64_t op1 = in_ptr[in_off];
           const uint64_t op2_bx = swk_ptr[swk_off_base];

@@ -660,15 +660,44 @@ class __FOR_SAVE_ONLY_Context:
                 reshaped_bx = np.array(bx, dtype=np.uint64).reshape(self.dnum, -1, self.N)
                 reshaped_ax = np.array(ax, dtype=np.uint64).reshape(self.dnum, -1, self.N)
 
+                if reshaped_bx.shape != reshaped_ax.shape:
+                    raise ValueError(
+                        f"rotation swk bx/ax shape mismatch for rotIdx={rotIdx}: "
+                        f"{reshaped_bx.shape} vs {reshaped_ax.shape}"
+                    )
+                if reshaped_bx.shape[0] < beta:
+                    raise ValueError(
+                        f"rotation swk beta dimension too small for rotIdx={rotIdx}: "
+                        f"have {reshaped_bx.shape[0]}, need >= {beta}"
+                    )
+                if reshaped_bx.shape[1] < limb:
+                    raise ValueError(
+                        f"rotation swk q dimension too small for rotIdx={rotIdx}: "
+                        f"have {reshaped_bx.shape[1]}, need >= {limb}"
+                    )
+
+                # Support both legacy full layout [dnum, L+K, N] and compact
+                # layout [dnum, limb+K, N] for rotation keys.
+                if reshaped_bx.shape[1] >= L + K:
+                    p_start = L
+                elif reshaped_bx.shape[1] >= limb + K:
+                    p_start = limb
+                else:
+                    raise ValueError(
+                        f"rotation swk P segment missing for rotIdx={rotIdx}: "
+                        f"width={reshaped_bx.shape[1]}, expected >= {limb + K}"
+                    )
+                p_end = p_start + K
+
                 self.total_left_rot_key_map[int(rotIdx)] = [
-                    np.concatenate([
-                        reshaped_bx[:beta, :limb, :],
-                        reshaped_bx[:beta, L:L + K, :]
-                    ], axis=1),
-                    np.concatenate([
-                        reshaped_ax[:beta, :limb, :],
-                        reshaped_ax[:beta, L:L + K, :]
-                    ], axis=1),
+                    np.concatenate(
+                        [reshaped_bx[:beta, :limb, :], reshaped_bx[:beta, p_start:p_end, :]],
+                        axis=1,
+                    ),
+                    np.concatenate(
+                        [reshaped_ax[:beta, :limb, :], reshaped_ax[:beta, p_start:p_end, :]],
+                        axis=1,
+                    ),
                 ]
                 self.total_precompute_auto_map[int(rotIdx)] = self.compute_auto_map(int(autoIdx), self.N)
 

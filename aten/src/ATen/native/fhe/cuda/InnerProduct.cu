@@ -80,15 +80,18 @@ __global__ void sum_reduce_fused_broadcast_key(
     const size_t mult_length,
     const size_t beta,
     size_t curr_limbs,
+    size_t prime_gap,
     size_t special_mod_start,
-    size_t gap,
     const uint64_t* primes,
     const uint64_t* barret_ks,
     const uint64_t* barret_ratios) {
   const int idx = blockIdx.y;
   const int i = idx * N + blockIdx.x * blockDim.x + threadIdx.x;
-  const int prime_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : gap);
-  const int swk_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : (special_mod_start-curr_limbs));
+  const int swk_gap =
+      static_cast<int>(special_mod_start) - static_cast<int>(curr_limbs);
+  const int prime_idx =
+      ((idx >= 0 && idx < curr_limbs) ? 0 : static_cast<int>(prime_gap));
+  const int swk_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : swk_gap);
 
   extern __shared__ uint64_t shared_mem[];
   auto eval_bx_shm = reinterpret_cast<uint64_t*>(shared_mem);
@@ -232,9 +235,15 @@ __global__ void sum_reduce_fused_broadcast_key(
     uint128_t accum_ax = {0, 0};                                          \
     uint128_t accum_bx = {0, 0};                                          \
     const int SWK_OFF = swk_off_list[BATCH_ID];                           \
-    const int special_mod_start = special_mod_start_list[BATCH_ID];       \
-    const int mult_length = special_mod_start + sizeP;                    \
-    const int swk_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : (special_mod_start-curr_limbs));\
+    const int64_t special_mod_start = special_mod_start_list[BATCH_ID];   \
+    const int swk_gap = static_cast<int>(special_mod_start - static_cast<int64_t>(curr_limbs)); \
+    const int prime_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : static_cast<int>(prime_gap)); \
+    const int reduce_prime_idx = idx + prime_idx;                         \
+    const auto prime = primes[reduce_prime_idx];                          \
+    const auto barret_ratio = barret_ratios[reduce_prime_idx];            \
+    const auto barret_k = barret_ks[reduce_prime_idx];                    \
+    const int mult_length = static_cast<int>(special_mod_start + sizeP);  \
+    const int swk_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : swk_gap);  \
     const uint64_t* __restrict__ eval_swk = swk##BATCH_ID;                \
     for (int beta_idx = 0; beta_idx < beta; beta_idx++) {                 \
       const int stride = N * (mult_length * beta_idx + swk_idx);          \
@@ -298,20 +307,14 @@ __global__ void sum_reduce_fused_broadcast_key(
       const size_t sizeP,                                                   \
       const size_t beta,                                                    \
       size_t curr_limbs,                                                    \
-      size_t gap,                                                           \
+      size_t prime_gap,                                                     \
       const int64_t* special_mod_start_list,                                \
       const uint64_t* primes,                                               \
       const uint64_t* barret_ks,                                            \
       const uint64_t* barret_ratios) {                                      \
     const int idx = blockIdx.y;                                             \
     const int i = idx * N + blockIdx.x * blockDim.x + threadIdx.x;          \
-    const int prime_idx = ((idx >= 0 && idx < curr_limbs) ? 0 : gap);       \
     extern __shared__ uint64_t shared_mem[];                                \
-    const uint64_t* eval_swks[BATCH] = {SWK_LIST_##BATCH};                  \
-    const auto reduce_prime_idx = idx + prime_idx;                          \
-    const auto prime = primes[reduce_prime_idx];                            \
-    const auto barret_ratio = barret_ratios[reduce_prime_idx];              \
-    const auto barret_k = barret_ks[reduce_prime_idx];                      \
     for (int beta_idx = 0; beta_idx < beta; beta_idx++) {                   \
       const int in_ptr_stride = N * length * beta_idx;                      \
       shared_mem[threadIdx.x + beta_idx * BLOCK_SIZE] =                     \
@@ -375,7 +378,7 @@ namespace at::native {
         sizeP,                                   \
         beta,                                    \
         curr_limbs,                              \
-        gap,                                     \
+        prime_gap,                               \
         special_mod_start_ptr,                   \
         primes_ptr,                              \
         barret_k_ptr,                            \
@@ -399,20 +402,44 @@ static void innerproduct_broadcast_cipher_template(
   int64_t sizeQP = primes.numel();
   int64_t sizeP = sizeQP - L;
   const int length = (curr_limbs + sizeP);
-  // const int mult_length = (L + sizeP);
-  auto gap = L - curr_limbs;
+  const int prime_gap = L - curr_limbs;
 
   auto in_ptr = reinterpret_cast<uint64_t*>(in.data_ptr<uint64_t>());
   auto out_ptr = reinterpret_cast<uint64_t*>(out.data_ptr<uint64_t>());
   // auto SWK_OFF = swks[0].sizes()[1] * swks[0].sizes()[2] * swks[0].sizes()[3];
   const int B = static_cast<int>(swks.size());
+  TORCH_INTERNAL_ASSERT(B > 0, "swks must not be empty");
+  TORCH_INTERNAL_ASSERT(in.sizes()[0] == 1, "innerproduct_broadcast_cipher expects num_cv == 1");
+  TORCH_INTERNAL_ASSERT(in.sizes()[1] == 1, "innerproduct_broadcast_cipher expects batch == 1");
+  TORCH_INTERNAL_ASSERT(
+      special_mod_start.numel() == B,
+      "special_mod_start numel must equal swks.size()");
+  TORCH_INTERNAL_ASSERT(
+      special_mod_start.device() == in.device(),
+      "special_mod_start must be on same device as in");
+
+  at::Tensor special_mod_start_cpu = special_mod_start.cpu();
+  const int64_t* special_mod_start_host = special_mod_start_cpu.data_ptr<int64_t>();
   at::Tensor swk_off_cpu = at::empty({B}, at::TensorOptions().dtype(at::kInt).device(at::kCPU));
 
   {
     int* swk_off_host = swk_off_cpu.data_ptr<int>();
     for (int b = 0; b < B; ++b) {
-      TORCH_CHECK(swks[b].dim() >= 4, "swk tensor must have >=4 dims to derive SWK_OFF");
+      TORCH_CHECK(
+          special_mod_start_host[b] >= curr_limbs,
+          "special_mod_start[", b, "] must be >= curr_limbs");
+      TORCH_CHECK(
+          special_mod_start_host[b] <= L,
+          "special_mod_start[", b, "] must be <= L");
+      TORCH_CHECK(swks[b].dim() == 4, "swk tensor must have shape [2, beta, mult_length, N]");
       const auto sizes = swks[b].sizes();
+      TORCH_CHECK(sizes[0] == 2, "swk first dimension must be 2 (bx/ax)");
+      TORCH_CHECK(sizes[1] >= beta, "swk beta dimension must be >= ceil(curr_limbs / alpha)");
+      TORCH_CHECK(sizes[3] == N, "swk last dimension must equal N");
+      const int64_t expected_mult_length = special_mod_start_host[b] + sizeP;
+      TORCH_CHECK(
+          sizes[2] >= expected_mult_length,
+          "swk modulus dimension must be >= special_mod_start[b] + sizeP");
       const int off = static_cast<int>(sizes[1] * sizes[2] * sizes[3]);
       swk_off_host[b] = off;
     }
@@ -446,7 +473,8 @@ Tensor innerproduct_broadcast_cipher_cuda(
     const Tensor& barret_k,
     const Tensor& workspace) {
   TORCH_INTERNAL_ASSERT(in.dim() == 4);
-  auto num_cv = in.sizes()[0]; // should be 1
+  TORCH_INTERNAL_ASSERT(in.sizes()[0] == 1, "innerproduct_broadcast_cipher expects num_cv == 1");
+  TORCH_INTERNAL_ASSERT(in.sizes()[1] == 1, "innerproduct_broadcast_cipher expects batch == 1");
   int batch = swks.size();
 
   int64_t sizeQP = primes.numel();
@@ -488,7 +516,19 @@ static void innerproduct_template(
   int64_t sizeP = sizeQP - L;
   const int length = (curr_limbs + sizeP);
   const int mult_length = (special_mod_start + sizeP);
-  auto gap = L - curr_limbs;
+  TORCH_CHECK(special_mod_start >= curr_limbs, "special_mod_start must be >= curr_limbs");
+  TORCH_CHECK(special_mod_start <= L, "special_mod_start must be <= L");
+  TORCH_CHECK(bx.dim() == 3, "bx must be [beta, mult_length, N]");
+  TORCH_CHECK(ax.dim() == 3, "ax must be [beta, mult_length, N]");
+  TORCH_CHECK(bx.sizes() == ax.sizes(), "bx and ax must have identical shapes");
+  TORCH_CHECK(
+      bx.size(0) >= beta,
+      "bx/ax beta dimension must be >= ceil(curr_limbs / alpha)");
+  TORCH_CHECK(
+      bx.size(1) >= mult_length,
+      "bx/ax modulus dimension must be >= special_mod_start + sizeP");
+  TORCH_CHECK(bx.size(2) == N, "bx/ax last dimension must equal N");
+  const int prime_gap = L - curr_limbs;
 
   auto in_ptr = reinterpret_cast<uint64_t*>(in.data_ptr<uint64_t>());
   auto ax_ptr = reinterpret_cast<uint64_t*>(ax.data_ptr<uint64_t>());
@@ -525,8 +565,8 @@ static void innerproduct_template(
       mult_length,
       beta,
       curr_limbs,
+      prime_gap,
       special_mod_start,
-      gap,
       primes_ptr,
       barret_k_ptr,
       barret_ratio_ptr);

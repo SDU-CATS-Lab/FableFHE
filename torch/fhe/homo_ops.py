@@ -902,8 +902,9 @@ def homo_mul_pt_pairwise(cipher: Cipher, plaintext: Plaintext, cryptoContext):
 
     if cipher.is_ext:
         if (
-            cipher.cur_limbs != plaintext.cur_limbs
-            or cipher.noise_deg != plaintext.noise_deg
+            # cipher.cur_limbs != plaintext.cur_limbs
+            # or # to support requirement for bootstrapping with different remaining limbs orignally
+            cipher.noise_deg != plaintext.noise_deg
             or cipher.scaling_factor != plaintext.scaling_factor
             or cipher.is_ext != plaintext.is_ext
         ):
@@ -914,13 +915,20 @@ def homo_mul_pt_pairwise(cipher: Cipher, plaintext: Plaintext, cryptoContext):
                 f"  cipher.scaling_factor = {cipher.scaling_factor}, plaintext.scaling_factor = {plaintext.scaling_factor}\n"
                 f"  cipher.is_ext = {cipher.is_ext}, plaintext.is_ext = {plaintext.is_ext}"
             )
+        if cipher.cur_limbs != plaintext.cur_limbs:
+            cv_ = torch.cat([
+                            plaintext.cv0()[:cipher.cur_limbs * cryptoContext.N],
+                            plaintext.cv0()[plaintext.cur_limbs * cryptoContext.N:]])
+            tmp_pt = plaintext.cipher_like(cv_)
+        else:
+            tmp_pt = plaintext
         moduli = cryptoContext.QplusP_map[cipher.cur_limbs]
         mu = cryptoContext.QmuplusPmu_map[cipher.cur_limbs]
-        cv = F.cv_mul_pt_pairwise(cipher.cv, plaintext.cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
+        cv = F.cv_mul_pt_pairwise(cipher.cv, tmp_pt.cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
         return cipher.cipher_like(
             cv,
-            scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
-            noise_deg=cipher.noise_deg + plaintext.noise_deg,
+            scaling_factor=cipher.scaling_factor * tmp_pt.scaling_factor,
+            noise_deg=cipher.noise_deg + tmp_pt.noise_deg,
         )
     else:
         ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe

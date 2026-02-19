@@ -147,23 +147,54 @@ Tensor encode_cpu(
     const Tensor& barret_k,
     const Tensor& power_of_roots_shoup,
     const Tensor& power_of_roots) {
-  Tensor out =
-      at::zeros({cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
-  encode_template_cpu(
-      out,
-      inverse_internal,
-      max_int_diffs,
-      N,
-      cur_limbs,
-      slots,
-      scaling_factor,
-      is_ext,
-      sizeP,
-      primes,
-      barret_ratio,
-      barret_k,
-      power_of_roots_shoup,
-      power_of_roots);
+  TORCH_INTERNAL_ASSERT(
+      inverse_internal.dim() == 1 || inverse_internal.dim() == 2,
+      "encode_cpu expects 1D or 2D input, got dim=",
+      inverse_internal.dim());
+
+  if (inverse_internal.dim() == 1) {
+    Tensor out =
+        at::zeros({cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
+    encode_template_cpu(
+        out,
+        inverse_internal,
+        max_int_diffs,
+        N,
+        cur_limbs,
+        slots,
+        scaling_factor,
+        is_ext,
+        sizeP,
+        primes,
+        barret_ratio,
+        barret_k,
+        power_of_roots_shoup,
+        power_of_roots);
+    return out;
+  }
+
+  const auto num_plaintext = inverse_internal.size(0);
+  Tensor out = at::zeros(
+      {num_plaintext, cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
+  for (int64_t i = 0; i < num_plaintext; ++i) {
+    auto input_view = inverse_internal[i].contiguous();
+    auto out_view = out[i];
+    encode_template_cpu(
+        out_view,
+        input_view,
+        max_int_diffs,
+        N,
+        cur_limbs,
+        slots,
+        scaling_factor,
+        is_ext,
+        sizeP,
+        primes,
+        barret_ratio,
+        barret_k,
+        power_of_roots_shoup,
+        power_of_roots);
+  }
   return out;
 }
 } // namespace at::native

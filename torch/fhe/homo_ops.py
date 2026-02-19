@@ -1110,7 +1110,15 @@ def encode(
         power_of_roots_shoup=cryptoContext.power_of_roots_shoup,
         power_of_roots=cryptoContext.power_of_roots
     )
-    gpufhe_cipher = Plaintext(pt_encode.unsqueeze(0), cur_limbs, scaling_factor, 1, slots, is_ext)
+    # Normalize backend-specific encode outputs to [num_cv, batch, limbs, N].
+    if pt_encode.dim() == 2:
+        pt_encode = pt_encode.unsqueeze(0).unsqueeze(0)
+    elif pt_encode.dim() == 3:
+        pt_encode = pt_encode.unsqueeze(1)
+    elif pt_encode.dim() != 4:
+        raise RuntimeError(f"Unsupported torch.encode output shape: {tuple(pt_encode.shape)}")
+
+    gpufhe_cipher = Plaintext(pt_encode, cur_limbs, scaling_factor, 1, slots, is_ext)
     if cryptoContext.config.PTX_TWIN:
         if isinstance(x, list):
             gpufhe_cipher.ptx_twin = np.array(x + [0] * (slots - len(x)))

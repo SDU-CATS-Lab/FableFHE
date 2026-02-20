@@ -1202,6 +1202,8 @@ def batched_pairwise_mac(cipher, plaintext, number_batches, number_ciphers, cryp
     )
 @decorator_factory
 def homo_cpmul_broadcast_pt(cipher, plaintext, number_ciphers, cryptoContext):
+    assert cipher.noise_deg == plaintext.noise_deg, f"noise_deg is not equal, {cipher.noise_deg} != {plaintext.noise_deg}"
+    assert cipher.is_ext == plaintext.is_ext, f"is_ext is not equal, {cipher.is_ext} != {plaintext.is_ext}"
     res = torch.cpmul_broadcast_pt(
         cipher.cv,
         plaintext.cv,

@@ -78,6 +78,8 @@ def save_middle_encode(func):
                 if isinstance(input, list) or isinstance(input, np.ndarray):
                     encoded_val = pre_encode(input, slots, cryptoContext)
                     middle_encoded_vals[name] = encoded_val
+                elif isinstance(input, PreEncodeValues):
+                    middle_encoded_vals[name] = input.deep_copy()
             elif isinstance(input, PreEncodeValues): # If input is already a PreEncodeValues, we can skip pre-encoding
                 if getattr(cryptoContext, "LOAD_CHECKPOINT", False): # avoid adding same val with `full_name` again
                     middle_encoded_vals[name] = input.deep_copy()  # use deep_copy() to aovid reference issue

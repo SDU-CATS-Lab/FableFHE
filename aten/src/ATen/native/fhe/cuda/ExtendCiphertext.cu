@@ -90,9 +90,9 @@ __global__ void mul_temp0_by_scalar_kernel(
 //   else:
 //      temp[d][j] = scratch[j] * qjProductD[d*L0+j] mod moduliQ[j]
 __global__ void compute_temp_d_kernel(
-    const uint64_t* __restrict__ temp0,
+    const uint64_t* temp0,
     const uint64_t* __restrict__ scratch,
-    uint64_t* __restrict__ temp,
+    uint64_t* temp,
     const uint64_t* __restrict__ qj,
     const uint64_t* __restrict__ qjProductD,
     const uint64_t* __restrict__ moduliQ,
@@ -129,8 +129,8 @@ __global__ void compute_temp_d_kernel(
 // for l in [0,L0) for n in [0,N)
 //   out[l*N+n] = (temp[d][l*N+n] + temp0[l*N+n]) mod moduliQ[l]
 __global__ void add_tempd_temp0_to_out_kernel(
-    const uint64_t* __restrict__ temp,
-    const uint64_t* __restrict__ temp0,
+    const uint64_t* temp,
+    const uint64_t* temp0,
     uint64_t* __restrict__ out,
     const uint64_t* __restrict__ moduliQ,
     int64_t N,
@@ -151,9 +151,65 @@ __global__ void add_tempd_temp0_to_out_kernel(
   out[l * N + n] = add_mod(a, b, mod);
 }
 
+__global__ void switch_modulus_legacy_kernel(
+    uint64_t* __restrict__ out,
+    const uint64_t* __restrict__ in,
+    const uint64_t* __restrict__ primes,
+    int64_t old_prime_index,
+    int64_t N,
+    int64_t batch) {
+  int64_t idx = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+  int64_t total = batch * N;
+  if (idx >= total) {
+    return;
+  }
+
+  int64_t n = idx % N;
+  int64_t new_modulus_idx = idx / N;
+
+  uint64_t old_modulus = primes[old_prime_index];
+  uint64_t old_modulus_by_two = old_modulus >> 1;
+  uint64_t new_modulus = primes[new_modulus_idx];
+
+  uint64_t modulus_diff = (old_modulus > new_modulus)
+      ? (new_modulus - (old_modulus % new_modulus))
+      : (new_modulus - old_modulus);
+
+  uint64_t res = in[n] + (in[n] > old_modulus_by_two ? modulus_diff : 0);
+  if (new_modulus <= old_modulus) {
+    res %= new_modulus;
+  }
+
+  out[idx] = res;
+}
+
 } // namespace fhe
 
 namespace at::native {
+
+static void switch_modulus(
+    uint64_t* out_ptr,
+    uint64_t* in_ptr,
+    int64_t old_prime_index,
+    int64_t batch,
+    int64_t N,
+    const Tensor& primes,
+    const Tensor& barret_ratio,
+    const Tensor& barret_k) {
+  (void)barret_ratio;
+  (void)barret_k;
+
+  auto* primes_ptr =
+      reinterpret_cast<const uint64_t*>(primes.data_ptr<uint64_t>());
+
+  constexpr int threads = 256;
+  int64_t total = batch * N;
+  int blocks = (total + threads - 1) / threads;
+  auto stream = at::cuda::getCurrentCUDAStream();
+  fhe::switch_modulus_legacy_kernel<<<blocks, threads, 0, stream>>>(
+      out_ptr, in_ptr, primes_ptr, old_prime_index, N, batch);
+  C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
 
 static void extend_ciphertext_cuda_template(
     Tensor& res,
@@ -189,19 +245,29 @@ static void extend_ciphertext_cuda_template(
       reinterpret_cast<const uint64_t*>(barret_ratio.data_ptr<uint64_t>());
   auto* barret_k_ptr =
       reinterpret_cast<const uint64_t*>(barret_k.data_ptr<uint64_t>());
+  auto* inverse_power_of_roots_div_two_ptr = reinterpret_cast<const uint64_t*>(
+      inverse_power_of_roots_div_two.data_ptr<uint64_t>());
+  auto* inverse_scaled_power_of_roots_div_two_ptr =
+      reinterpret_cast<const uint64_t*>(
+          inverse_scaled_power_of_roots_div_two.data_ptr<uint64_t>());
+  auto* param_power_of_roots_shoup_ptr = reinterpret_cast<const uint64_t*>(
+      param_power_of_roots_shoup.data_ptr<uint64_t>());
+  auto* param_power_of_roots_ptr =
+      reinterpret_cast<const uint64_t*>(param_power_of_roots.data_ptr<uint64_t>());
 
   // iNTT on op
   iNTT_impl(
       op_ptr,
       op_ptr,
-      0,
       composite_degree,
-      composite_degree,
-      level,
       N,
-      moduliQ,
-      inverse_power_of_roots_div_two,
-      inverse_scaled_power_of_roots_div_two);
+      composite_degree,
+      composite_degree,
+      1, // num_cv
+      1, // num_cipher
+      moduliQ_ptr,
+      inverse_power_of_roots_div_two_ptr,
+      inverse_scaled_power_of_roots_div_two_ptr);
 
   // build ctxtDCRT_modq
   cudaStream_t stream = at::cuda::getCurrentCUDAStream();
@@ -229,7 +295,17 @@ static void extend_ciphertext_cuda_template(
 
   // temp0 *= qjProduct
   const_mult_batch(
-      temp_ptr, temp_ptr, qjProduct_mod, qjProduct_psinv, L0, N, moduliQ_ptr);
+      temp_ptr,
+      temp_ptr,
+      qjProduct_mod,
+      qjProduct_psinv,
+      L0,
+      N,
+      L0,
+      L0,
+      1, // num_cv
+      1, // num_cipher
+      moduliQ_ptr);
 
   uint32_t init_element_index = (uint32_t)composite_degree;
   uint64_t* scratch_ptr = temp_ptr + (int64_t)init_element_index * L0 * N;
@@ -273,13 +349,14 @@ static void extend_ciphertext_cuda_template(
 
   NTT_impl(
       res_ptr,
-      res_ptr,
       L0,
       N,
+      L0,
+      1, // num_cv
+      1, // num_cipher
       moduliQ_ptr,
-      reinterpret_cast<uint64_t*>(
-          param_power_of_roots_shoup.data_ptr<uint64_t>()),
-      reinterpret_cast<uint64_t*>(param_power_of_roots.data_ptr<uint64_t>()));
+      param_power_of_roots_shoup_ptr,
+      param_power_of_roots_ptr);
 }
 
 Tensor extend_ciphertext_cuda(
@@ -306,11 +383,13 @@ Tensor extend_ciphertext_cuda(
     const Tensor& param_power_of_roots,
     const Tensor& barret_ratio,
     const Tensor& barret_k) {
-  Tensor out = at::empty_like(res).resize_({L0 * N});
-  Tensor temp =
-      at::zeros({(composite_degree + 1) * L0 * N}, in.options().dtype(kUInt64));
-  Tensor ctxtDCRT_modq =
-      at::zeros({composite_degree * L0 * N}, in.options().dtype(kUInt64));
+  TORCH_INTERNAL_ASSERT(in.dim() == 4);
+  TORCH_INTERNAL_ASSERT(in.sizes()[3] == N);
+  TORCH_INTERNAL_ASSERT(in.sizes()[2] >= composite_degree);
+
+  const auto num_cv = in.sizes()[0];
+  const auto num_cipher = in.sizes()[1];
+  Tensor out = at::empty({num_cv, num_cipher, L0, N}, in.options());
 
   auto* qj_ptr = reinterpret_cast<const uint64_t*>(qj.data_ptr<uint64_t>());
   auto* qhat_inv_ptr =
@@ -322,28 +401,44 @@ Tensor extend_ciphertext_cuda(
   auto* qjProd_psinv_ptr =
       reinterpret_cast<const uint64_t*>(qjProduct_psinv.data_ptr<uint64_t>());
 
-  extend_ciphertext_cuda_template(
-      out,
-      in,
-      temp,
-      ctxtDCRT_modq,
-      N,
-      L0,
-      level,
-      composite_degree,
-      static_cast<uint64_t>(qjProduct),
-      qj_ptr,
-      qhat_inv_ptr,
-      qjProdD_ptr,
-      qjProd_mod_ptr,
-      qjProd_psinv_ptr,
-      moduliQ,
-      inverse_power_of_roots_div_two,
-      inverse_scaled_power_of_roots_div_two,
-      param_power_of_roots_shoup,
-      param_power_of_roots,
-      barret_ratio,
-      barret_k);
+  for (int64_t cv_id = 0; cv_id < num_cv; ++cv_id) {
+    for (int64_t cipher_id = 0; cipher_id < num_cipher; ++cipher_id) {
+      Tensor in_slice = in.select(0, cv_id)
+                            .select(0, cipher_id)
+                            .narrow(0, 0, composite_degree)
+                            .contiguous()
+                            .reshape({composite_degree * N});
+      Tensor out_slice =
+          out.select(0, cv_id).select(0, cipher_id).reshape({L0 * N});
+      Tensor temp = at::zeros(
+          {(composite_degree + 1) * L0 * N}, in.options().dtype(kUInt64));
+      Tensor ctxtDCRT_modq =
+          at::zeros({composite_degree * L0 * N}, in.options().dtype(kUInt64));
+
+      extend_ciphertext_cuda_template(
+          out_slice,
+          in_slice,
+          temp,
+          ctxtDCRT_modq,
+          N,
+          L0,
+          level,
+          composite_degree,
+          static_cast<uint64_t>(qjProduct),
+          qj_ptr,
+          qhat_inv_ptr,
+          qjProdD_ptr,
+          qjProd_mod_ptr,
+          qjProd_psinv_ptr,
+          moduliQ,
+          inverse_power_of_roots_div_two,
+          inverse_scaled_power_of_roots_div_two,
+          param_power_of_roots_shoup,
+          param_power_of_roots,
+          barret_ratio,
+          barret_k);
+    }
+  }
 
   return out;
 }

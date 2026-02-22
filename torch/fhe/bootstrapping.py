@@ -324,34 +324,31 @@ def mod_raise(cipher, L0, cryptoContext):
     return cipher.cipher_like(cv, L0)
 
 def extend_ciphertext(cipher, L0, cryptoContext):
-    cv = [
-          torch.extend_ciphertext(
-            cryptoContext.mod_raise_out,
-            cv,
-            N=cryptoContext.N,
-            L0=L0,
-            L=cryptoContext.L,
-            composite_degree=cryptoContext.composite_degree,
-            qjProduct=cryptoContext.qjProduct,
-            qj=cryptoContext.qj,
-            qhat_inv_modqj=cryptoContext.qhat_inv_modqj,
-            qjProductD=cryptoContext.qjProductD,
-            qjProduct_mod=cryptoContext.qjProduct_mod,
-            qjProduct_psinv=cryptoContext.qjProduct_psinv,
-            qj_psinv = cryptoContext.qj_psinv,
-            qhat_inv_modqj_mod=cryptoContext.qhat_inv_modqj_mod,
-            qhat_inv_modqj_psinv=cryptoContext.qhat_inv_modqj_psinv,
-            qjProductD_psinv=cryptoContext.qjProductD_psinv,
-            primes=cryptoContext.primes,
-            inverse_power_of_roots_div_two=cryptoContext.inverse_power_of_roots_div_two,
-            inverse_scaled_power_of_roots_div_two=cryptoContext.inverse_scaled_power_of_roots_div_two,
-            power_of_roots_shoup=cryptoContext.power_of_roots_shoup,
-            power_of_roots=cryptoContext.power_of_roots,
-            barret_ratio=cryptoContext.barret_ratio,
-            barret_k=cryptoContext.barret_k,
-        ).reshape(-1, cryptoContext.N)
-        for cv in cipher.cv
-    ]
+    cv = torch.extend_ciphertext(
+        cryptoContext.mod_raise_out,
+        cipher.cv,
+        N=cryptoContext.N,
+        L0=L0,
+        L=cryptoContext.L,
+        composite_degree=cryptoContext.composite_degree,
+        qjProduct=cryptoContext.qjProduct,
+        qj=cryptoContext.qj,
+        qhat_inv_modqj=cryptoContext.qhat_inv_modqj,
+        qjProductD=cryptoContext.qjProductD,
+        qjProduct_mod=cryptoContext.qjProduct_mod,
+        qjProduct_psinv=cryptoContext.qjProduct_psinv,
+        qj_psinv=cryptoContext.qj_psinv,
+        qhat_inv_modqj_mod=cryptoContext.qhat_inv_modqj_mod,
+        qhat_inv_modqj_psinv=cryptoContext.qhat_inv_modqj_psinv,
+        qjProductD_psinv=cryptoContext.qjProductD_psinv,
+        primes=cryptoContext.primes,
+        inverse_power_of_roots_div_two=cryptoContext.inverse_power_of_roots_div_two,
+        inverse_scaled_power_of_roots_div_two=cryptoContext.inverse_scaled_power_of_roots_div_two,
+        power_of_roots_shoup=cryptoContext.power_of_roots_shoup,
+        power_of_roots=cryptoContext.power_of_roots,
+        barret_ratio=cryptoContext.barret_ratio,
+        barret_k=cryptoContext.barret_k,
+    )
     return cipher.cipher_like(cv, L0)
 
 @decorator_factory

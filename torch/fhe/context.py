@@ -51,6 +51,7 @@ def parse_content_map(gpufhe_content_map, device, config):
     PModq = get_item("PModq", gpufhe_content_map)
     QmuplusPmu_map = get_item("QmuplusPmu_map", gpufhe_content_map)
     QplusP_map = get_item("QplusP_map", gpufhe_content_map)
+    mod_raise_out = get_item("mod_raise_out", gpufhe_content_map)
     hat_inverse_vec_moddown = get_item("hat_inverse_vec_moddown", gpufhe_content_map)
     hat_inverse_vec_shoup_moddown = get_item("hat_inverse_vec_shoup_moddown", gpufhe_content_map)
     prod_inv_moddown = get_item("prod_inv_moddown", gpufhe_content_map)
@@ -125,6 +126,7 @@ def parse_content_map(gpufhe_content_map, device, config):
     q_inv_mod_q_shoup = torch.tensor(q_inv_mod_q_shoup, dtype = torch.uint64)
     mult_swk_bx = torch.tensor(mult_swk_bx, dtype = torch.uint64)
     mult_swk_ax = torch.tensor(mult_swk_ax, dtype = torch.uint64)
+    mod_raise_out = torch.tensor(mod_raise_out, dtype=torch.uint64)
     PModq = torch.tensor(PModq, dtype = torch.uint64)
     max_int_diffs = torch.tensor([(9223372036854775295 - prime) % prime for prime in primes.tolist()], dtype = torch.uint64)
 
@@ -270,7 +272,8 @@ def parse_content_map(gpufhe_content_map, device, config):
         qj_psinv,
         qjProductD_psinv,
         qhat_inv_modqj_mod,
-        qhat_inv_modqj_psinv
+        qhat_inv_modqj_psinv,
+        mod_raise_out
     )
 
 
@@ -355,7 +358,8 @@ class Context:
         qj_psinv,
         qjProductD_psinv,
         qhat_inv_modqj_mod,
-        qhat_inv_modqj_psinv
+        qhat_inv_modqj_psinv,
+        mod_raise_out
     ):
 
         #  self, gpufhe_content_map, config):
@@ -467,18 +471,37 @@ class Context:
                 self.precompute_auto_map[key] = value.cuda()
 
 
-        self.qj = qj.clone().to(device)
-        self.qhat_modqj = qhat_modqj.clone().to(device)
-        self.qhat_inv_modqj = qhat_inv_modqj.clone().to(device)
-        self.qjProduct = qjProduct
-        self.qjProductD = qjProductD.clone().to(device)
-        self.qjProduct_mod = qjProduct_mod.clone().to(device)
-        self.qjProduct_psinv = qjProduct_psinv.clone().to(device)
+        if qj is None:
+            self.qj = None
+            self.qhat_modqj = None
+            self.qhat_inv_modqj = None
+            self.qjProduct = None
+            self.qjProductD = None
+            self.qjProduct_mod = None
+            self.qjProduct_psinv = None
+            self.qj_psinv = None
+            self.qjProductD_psinv = None
+            self.qhat_inv_modqj_mod = None
+            self.qhat_inv_modqj_psinv = None
+        else:
+            self.qj = qj.clone().to(device)
+            self.qhat_modqj = qhat_modqj.clone().to(device)
+            self.qhat_inv_modqj = qhat_inv_modqj.clone().to(device)
+            self.qjProduct = qjProduct
+            self.qjProductD = qjProductD.clone().to(device)
+            self.qjProduct_mod = qjProduct_mod.clone().to(device)
+            self.qjProduct_psinv = qjProduct_psinv.clone().to(device)
+            self.qj_psinv = qj_psinv.clone().to(device)
+            self.qjProductD_psinv = qjProductD_psinv.clone().to(device)
+            self.qhat_inv_modqj_mod = qhat_inv_modqj_mod.clone().to(device)
+            self.qhat_inv_modqj_psinv = qhat_inv_modqj_psinv.clone().to(device)
 
-        self.qj_psinv = qj_psinv.clone().to(device)
-        self.qjProductD_psinv = qjProductD_psinv.clone().to(device)
-        self.qhat_inv_modqj_mod = qhat_inv_modqj_mod.clone().to(device)
-        self.qhat_inv_modqj_psinv = qhat_inv_modqj_psinv.clone().to(device)
+        if mod_raise_out is None:
+            self.mod_raise_out = torch.zeros(L * N, dtype=torch.uint64, device=device)
+        else:
+            if not isinstance(mod_raise_out, torch.Tensor):
+                mod_raise_out = torch.tensor(mod_raise_out, dtype=torch.uint64)
+            self.mod_raise_out = mod_raise_out.clone().to(device).reshape(-1)
 
     def construct_copy(self, device):
         return Context(
@@ -560,7 +583,8 @@ class Context:
             self.qj_psinv,
             self.qjProductD_psinv,
             self.qhat_inv_modqj_mod,
-            self.qhat_inv_modqj_psinv
+            self.qhat_inv_modqj_psinv,
+            self.mod_raise_out
         )
 
     def cuda(self):
@@ -656,4 +680,3 @@ class Context:
         s.append(f"{'secretKeyDist:':20} {self.secretKeyDist}")
         s.append(f"{'device:':20} {self.device}")
         return "<Context>\n" + "\n".join(s)
-

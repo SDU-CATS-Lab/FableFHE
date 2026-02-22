@@ -485,6 +485,7 @@ class __FOR_SAVE_ONLY_Context:
             self.qlql_inv_mod_ql_div_ql_mod_q_shoup = None
             self.q_inv_mod_q = None
             self.q_inv_mod_q_shoup = None
+            self.mod_raise_out = np.zeros(self.L * self.N, dtype=np.uint64)
 
             power_of_roots = qRootPows + pRootPows
             inverse_power_of_roots = qRootPowsInv + pRootPowsInv

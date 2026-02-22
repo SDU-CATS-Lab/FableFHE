@@ -131,7 +131,7 @@ def _auto_adjust_to(cipher, target_limbs, target_noise_deg, target_scaling_facto
             else:
                 raise NotImplementedError
             cipher = _eval_mult_core(cipher, cnst, cryptoContext)
-            cipher = _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext, inplace=True)
+            cipher = _drop_last_elements(cipher, cipher.cur_limbs - target_limbs, cryptoContext)
             cipher.scaling_factor = target_scaling_factor
         else:
             print("noise_deg", cipher.noise_deg, target_noise_deg)
@@ -1080,10 +1080,17 @@ def encode(
     cryptoContext
 ):
     if isinstance(x, list) or isinstance(x, np.ndarray):
-        assert ((cryptoContext.rescaleTech == "COMPOSITESCALINGMANUAL" # only check during generating encode middles
-                 or cryptoContext.rescaleTech == "COMPOSITESCALINGAUTO")
-                and math.ceil(math.log2(math.fabs(cryptoContext.GetScalingFactorReal(cur_limbs)))) > 64), \
-            "`Support the case powP > 2^64` in `MakeAuxPlaintext` is not supported yet."
+        unsupported_ = (
+            cryptoContext.rescaleTech in {
+                "COMPOSITESCALINGMANUAL",
+                "COMPOSITESCALINGAUTO",
+            }
+            and math.ceil(math.log2(math.fabs(cryptoContext.GetScalingFactorReal(cur_limbs))))> 64
+        )
+        assert not unsupported_, (
+            "`Support the case powP > 2^64` in `MakeAuxPlaintext` is not "
+            "supported yet."
+        )
         if isinstance(x, np.ndarray):
             x = x.tolist()
         middle_value = pre_encode(x, slots, cryptoContext)

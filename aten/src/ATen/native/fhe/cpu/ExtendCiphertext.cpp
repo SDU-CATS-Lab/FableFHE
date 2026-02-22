@@ -203,33 +203,52 @@ Tensor extend_ciphertext_cpu(
     const Tensor& param_power_of_roots,
     const Tensor& barret_ratio,
     const Tensor& barret_k) {
+  TORCH_INTERNAL_ASSERT(in.dim() == 4);
+  TORCH_INTERNAL_ASSERT(in.sizes()[3] == N);
+  TORCH_INTERNAL_ASSERT(in.sizes()[2] >= composite_degree);
 
-  Tensor out = at::empty_like(res).resize_({L0 * N});
-  Tensor temp = at::zeros({(composite_degree + 1) * L0 * N}, in.options().dtype(kUInt64));
-  Tensor ctxtDCRT_modq = at::zeros({composite_degree * L0 * N}, in.options().dtype(kUInt64));
+  const auto num_cv = in.sizes()[0];
+  const auto num_cipher = in.sizes()[1];
+  Tensor out = at::empty({num_cv, num_cipher, L0, N}, in.options());
 
-  extend_ciphertext_template_precomp(
-      out,
-      in,
-      temp,
-      ctxtDCRT_modq,
-      N,
-      L0,
-      level,
-      composite_degree,
-      qj,
-      qj_psinv,
-      qhat_inv_modqj_mod,
-      qhat_inv_modqj_psinv,
-      qjProduct_mod,
-      qjProduct_psinv,
-      qjProductD,
-      qjProductD_psinv,
-      moduliQ,
-      inverse_power_of_roots_div_two,
-      inverse_scaled_power_of_roots_div_two,
-      param_power_of_roots_shoup,
-      param_power_of_roots);
+  for (int64_t cv_id = 0; cv_id < num_cv; ++cv_id) {
+    for (int64_t cipher_id = 0; cipher_id < num_cipher; ++cipher_id) {
+      Tensor in_slice = in.select(0, cv_id)
+                            .select(0, cipher_id)
+                            .narrow(0, 0, composite_degree)
+                            .contiguous()
+                            .reshape({composite_degree * N});
+      Tensor out_slice =
+          out.select(0, cv_id).select(0, cipher_id).reshape({L0 * N});
+      Tensor temp = at::zeros(
+          {(composite_degree + 1) * L0 * N}, in.options().dtype(kUInt64));
+      Tensor ctxtDCRT_modq =
+          at::zeros({composite_degree * L0 * N}, in.options().dtype(kUInt64));
+
+      extend_ciphertext_template_precomp(
+          out_slice,
+          in_slice,
+          temp,
+          ctxtDCRT_modq,
+          N,
+          L0,
+          level,
+          composite_degree,
+          qj,
+          qj_psinv,
+          qhat_inv_modqj_mod,
+          qhat_inv_modqj_psinv,
+          qjProduct_mod,
+          qjProduct_psinv,
+          qjProductD,
+          qjProductD_psinv,
+          moduliQ,
+          inverse_power_of_roots_div_two,
+          inverse_scaled_power_of_roots_div_two,
+          param_power_of_roots_shoup,
+          param_power_of_roots);
+    }
+  }
 
   return out;
 }

@@ -10,6 +10,8 @@ class __FOR_SAVE_ONLY_Context:
         self,
         logN,
         logBsSlots_list,
+        register_word_size,
+        composite_degree,
         firstMod,
         dcrtBits,
         specialMod,
@@ -41,6 +43,8 @@ class __FOR_SAVE_ONLY_Context:
         self.specialMod = specialMod
 
         self.logN = logN
+        self.register_word_size = register_word_size
+        self.composite_degree = composite_degree
         self.firstMod = firstMod
         self.dcrtBits = dcrtBits
         self.L = int(L)
@@ -350,20 +354,26 @@ class __FOR_SAVE_ONLY_Context:
             DEFAULT_EXTRA_MOD_SIZE if self.rescaleTech == "FLEXIBLEAUTOEXT" else 0
         )
         # Pre-compute scaling factors for each level (used in FLEXIBLE* scaling techniques)
-        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
+        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT" \
+            or self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
             self.scalingFactorsReal = [0.0] * self.L
-            if self.L == 1 and extraBits == 0:
+            if (self.L == 1 and extraBits == 0 and
+                (self.rescaleTech != "COMPOSITESCALINGAUTO") and (self.rescaleTech != "COMPOSITESCALINGMANUAL")):
                 # when multiplicative depth = 0, we use the scaling mod size instead of modulus size
                 # Plaintext modulus is used in EncodingParamsImpl to store the exponent p of the scaling factor
                 self.scalingFactorsReal[0] = 2**self.dcrtBits
-            elif self.L == 2 and extraBits > 0:
+            elif (self.L == 2 and extraBits > 0 and
+                (self.rescaleTech != "COMPOSITESCALINGAUTO") and (self.rescaleTech != "COMPOSITESCALINGMANUAL")):
                 # when multiplicative depth = 0, we use the scaling mod size instead of modulus size
                 # Plaintext modulus is used in EncodingParamsImpl to store the exponent p of the scaling factor
                 self.scalingFactorsReal[0] = float(self.moduliQ_scalar[self.L - 1])
                 self.scalingFactorsReal[1] = 2**self.dcrtBits
             else:
                 self.scalingFactorsReal[0] = float(self.moduliQ_scalar[self.L - 1])
-                if extraBits > 0:
+                if (self.rescaleTech == "COMPOSITESCALINGAUTO") or (self.rescaleTech == "COMPOSITESCALINGMANUAL"):
+                    for j in range(1, self.composite_degree):
+                        self.scalingFactorsReal[0] *= float(self.moduliQ_scalar[self.L - j - 1])
+                elif extraBits > 0:
                     self.scalingFactorsReal[1] = float(self.moduliQ_scalar[self.L - 2])
                 lastPresetFactor = (
                     self.scalingFactorsReal[0]
@@ -371,18 +381,29 @@ class __FOR_SAVE_ONLY_Context:
                     else self.scalingFactorsReal[1]
                 )
                 # number of levels with pre-calculated factors
-                numPresetFactors = 1 if extraBits == 0 else 2
+                numPresetFactors = 1 if extraBits == 0 or (rescaleTech == "COMPOSITESCALINGAUTO" or
+                                                                rescaleTech == "COMPOSITESCALINGMANUAL") else 2
 
                 for k in range(numPresetFactors, self.L):
-                    prevSF = self.scalingFactorsReal[k - 1]
-                    self.scalingFactorsReal[k] = (
-                        prevSF * prevSF / float(self.moduliQ_scalar[self.L - k])
-                    )
-                    ratio = self.scalingFactorsReal[k] / lastPresetFactor
-                    if ratio <= 0.5 or ratio >= 2.0:
-                        print(
-                            "FLEXIBLEAUTO cannot support this number of levels in this parameter setting. Please use FIXEDMANUAL or FIXEDAUTO instead."
+                    if self.rescaleTech == "COMPOSITESCALINGAUTO" or self.rescaleTech == "COMPOSITESCALINGMANUAL":
+                        if k % self.composite_degree == 0:
+                            prevSF = self.scalingFactorsReal[k-self.composite_degree]
+                            self.scalingFactorsReal[k] = prevSF * prevSF
+                            for j in range(0, self.composite_degree):
+                                self.scalingFactorsReal[k] /= float(self.moduliQ_scalar[self.L - k + j])
+                        else:
+                            self.scalingFactorsReal[k] = 1
+                    else:
+                        prevSF = self.scalingFactorsReal[k - 1]
+                        self.scalingFactorsReal[k] = (
+                            prevSF * prevSF / float(self.moduliQ_scalar[self.L - k])
                         )
+                        if self.rescaleTech == "FLEXIBLEAUTO" or self.rescaleTech == "FLEXIBLEAUTOEXT":
+                            ratio = self.scalingFactorsReal[k] / lastPresetFactor
+                            if ratio <= 0.5 or ratio >= 2.0:
+                                print(
+                                    "FLEXIBLEAUTO cannot support this number of levels in this parameter setting. Please use FIXEDMANUAL or FIXEDAUTO instead."
+                                )
 
             self.scalingFactorsRealBig = [0.0] * (self.L - 1)
             if len(self.scalingFactorsRealBig) > 0:
@@ -729,6 +750,7 @@ class __FOR_SAVE_ONLY_Context:
                 self.BsContext_map[str(logBsSlots)] = BsContext(
                     self.N,
                     logBsSlots,
+                    self.composite_degree,
                     0,
                     self.secretKeyDist,
                     boot_cnst_map[str(logBsSlots)]
@@ -741,6 +763,7 @@ class __FOR_SAVE_ONLY_Context:
         NO_BS = False
         if logBsSlots_list[0] == 0 and levelBudget_list == [[0, 0]]:
             NO_BS = True
+
 
         # BsContextMembers_dict = {}
         encode_values_tmp = {}
@@ -822,6 +845,106 @@ class __FOR_SAVE_ONLY_Context:
                         self.encode_values["NEW_{}_{}_{}_{}".format("S2C", logBsSlots, s, i)] = encodes_new
 
         # self.BsContext_map = None
+            self.qjProduct = None
+            self.qjProduct_mod = None
+            self.qjProduct_psinv = None
+            self.qj = None
+            self.qhat_modqj = None
+            self.qhat_inv_modqj = None
+            self.qjProductD = None
+            self.qj_psinv = None
+            self.qjProductD_psinv = None
+            self.qhat_inv_modqj_mod = None
+            self.qhat_inv_modqj_psinv = None
+
+            if self.composite_degree>1:
+                # qj = moduliQ[:composite_degree] as Python ints (uint64)
+                self.qj = [0] * composite_degree
+                for j in range(composite_degree):
+                    self.qj[j] = self.moduliQ_scalar[j]
+
+                self.qhat_modqj = [0] * composite_degree
+                self.qhat_modqj[0] = self.qj[1] % self.qj[0]  # todo: do not use %
+                self.qhat_modqj[1] = self.qj[0] % self.qj[1]  # todo: do not use %
+
+                self.qhat_inv_modqj = [0] * composite_degree
+                for d in range(2, composite_degree):
+                    for j in range(d):
+                        self.qhat_modqj[j] = (self.qj[d] * self.qhat_modqj[j]) % self.qj[j]  # todo: do not use % and *
+                    self.qhat_modqj[d] = (self.qj[1] * self.qj[0]) % self.qj[d]  # todo: do not use % and *
+                    for j in range(2, d):
+                        self.qhat_modqj[d] = (self.qj[j] * self.qhat_modqj[d]) % self.qj[d]  # todo: do not use % and *
+
+                for j in range(composite_degree):
+                    self.qhat_inv_modqj[j] = self.invMod(self.qhat_modqj[j], self.qj[j])  # todo: do we have modinv
+
+                self.qjProduct = 1
+                for v in self.qj[1:]:  # assert len(qj) >= 2, i.e. called only when composite_degree >= 2
+                    self.qjProduct *= v
+
+                self.qjProduct_mod = [0] * len(self.moduliQ_scalar)
+                self.qjProduct_psinv = [0] * len(self.moduliQ_scalar)
+                for p in range(len(self.moduliQ_scalar)):
+                    m = self.moduliQ_scalar[p]
+                    a = int(self.qjProduct % m)
+                    psinv = self.shoup(a, m)
+                    self.qjProduct_mod[p] = a
+                    self.qjProduct_psinv[p] = psinv
+
+                self.qjProductD = [[1] * self.L for _ in range(composite_degree)]
+                for d in range(composite_degree):
+                    prod = 1
+                    for k in range(composite_degree):
+                        if k != d:
+                            prod *= self.qj[k]  # Python 大整数，安全
+                    for j in range(self.L):
+                        self.qjProductD[d][j] = prod % self.moduliQ[j]
+
+                # 新增：qj_psinv（长度 composite_degree）
+                self.qj_psinv = [0] * composite_degree
+                for j in range(composite_degree):
+                    m = int(self.qj[j])                 # qj[j] = moduliQ_scalar[j]
+                    a = int(self.qj[j] % m)             # 这里恒等于 0，但保持形式一致
+                    self.qj_psinv[j] = self.shoup(a, m) # shoup(0, m)=0
+
+                # 更合理的做法：如果 C++ 里乘的不是 qj[j] 而是某个常数 c_j，
+                # 则应当对 c_j 做 shoup(c_j % m, m)。你如果后面确认乘子不是 qj[j]，
+                # 把 a 换成正确乘子即可。
+
+                # 新增：qjProductD_psinv（shape [composite_degree, L]）
+                self.qjProductD_psinv = [[0] * self.L for _ in range(composite_degree)]
+                for d in range(composite_degree):
+                    for j in range(self.L):
+                        m = int(self.moduliQ_scalar[j])
+                        a = int(self.qjProductD[d][j])      # 已经是 prod % moduliQ[j]
+                        self.qjProductD_psinv[d][j] = self.shoup(a, m)
+
+                # 新增：qhat_inv_modqj_mod / qhat_inv_modqj_psinv（shape [composite_degree, composite_degree]）
+                # 解释：对每个 k，构造一个长度 composite_degree 的常数数组，
+                #      op2k_mod[j] = qhat_inv_modqj[k] % qj[j]，并给出 op2k_psinv[j]
+                self.qhat_inv_modqj_mod = [[0] * composite_degree for _ in range(composite_degree)]
+                self.qhat_inv_modqj_psinv = [[0] * composite_degree for _ in range(composite_degree)]
+                for k in range(composite_degree):
+                    for j in range(composite_degree):
+                        m = int(self.qj[j])
+                        a = int(self.qhat_inv_modqj[k] % m)
+                        self.qhat_inv_modqj_mod[k][j] = a
+                        self.qhat_inv_modqj_psinv[k][j] = self.shoup(a, m)
+
+                self.qj = np.array(self.qj, dtype=np.uint64)
+                self.qhat_modqj = np.array(self.qhat_modqj, dtype=np.uint64)
+                self.qhat_inv_modqj = np.array(self.qhat_inv_modqj, dtype=np.uint64)
+                self.qjProductD = np.array(self.qjProductD, dtype=np.uint64)
+                self.qjProduct_mod = np.array(self.qjProduct_mod, dtype=np.uint64)
+                self.qjProduct_psinv = np.array(self.qjProduct_psinv, dtype=np.uint64)
+
+                self.qj_psinv = np.array(self.qj_psinv, dtype=np.uint64)
+                self.qjProductD_psinv = np.array(self.qjProductD_psinv, dtype=np.uint64)
+                self.qhat_inv_modqj_mod = np.array(self.qhat_inv_modqj_mod, dtype=np.uint64)
+                self.qhat_inv_modqj_psinv = np.array(self.qhat_inv_modqj_psinv, dtype=np.uint64)
+
+
+        self.BsContext_map = None
 
         for i in range(9, int(logN)):
             for j in range(8, i):

@@ -145,7 +145,7 @@ static void drop_last_element_scale_template(
       param_primes,
       switch_modulus_map);
 
-  int start_op2_idx = (L - curr_limbs + l) * (L - 1);
+  int start_op2_idx = (L - curr_limbs) * (L - 1);
   const_mult_batch(
       to_ptr_,
       to_ptr_,

@@ -10,6 +10,8 @@ def gen_contexts(
     logBsSlots_list,
     logN,
     dnum,
+    register_word_size,
+    composite_degree,
     dcrtBits,
     firstMod,
     levelBudget_list,
@@ -51,6 +53,8 @@ def gen_contexts(
         "FIXEDAUTO": openfhe.ScalingTechnique.FIXEDAUTO,
         "FLEXIBLEAUTO": openfhe.ScalingTechnique.FLEXIBLEAUTO,
         "FLEXIBLEAUTOEXT": openfhe.ScalingTechnique.FLEXIBLEAUTOEXT,
+        "COMPOSITESCALINGMANUAL": openfhe.ScalingTechnique.COMPOSITESCALINGMANUAL,
+        "COMPOSITESCALINGAUTO": openfhe.ScalingTechnique.COMPOSITESCALINGAUTO,
         "NORESCALE": openfhe.ScalingTechnique.NORESCALE,
     }
 
@@ -78,6 +82,11 @@ def gen_contexts(
     parameters.SetFirstModSize(firstMod)  # firstMod GPU-FHE
     # parameters.SetAuxModSize(AuxModSize) #  auxModSize (yhh added) GPU-FHE
     parameters.SetScalingTechnique(openfhe_rescaleTech)
+    if openfhe_rescaleTech == openfhe.ScalingTechnique.COMPOSITESCALINGAUTO:
+        parameters.SetRegisterWordSize(register_word_size)
+    elif openfhe_rescaleTech == openfhe.ScalingTechnique.COMPOSITESCALINGMANUAL:
+        parameters.SetCompositeDegree(composite_degree)
+
     parameters.SetSecretKeyDist(openfhe_secretKeyDist)
     parameters.SetNumLargeDigits(dnum)  # dnum GPU-FHE
     parameters.SetRingDim(int(2**logN))
@@ -91,7 +100,8 @@ def gen_contexts(
     cc.Enable(openfhe.PKESchemeFeature.ADVANCEDSHE)
     cc.Enable(openfhe.PKESchemeFeature.FHE)
     cc.Enable(openfhe.PKESchemeFeature.PRE)
-
+    if openfhe_rescaleTech == openfhe.ScalingTechnique.COMPOSITESCALINGAUTO:
+        composite_degree = cc.GetCompositeDegree()
     openfhe.ClearEvalMultKeys()
     cc.ClearEvalAutomorphismKeys()
 
@@ -131,6 +141,7 @@ def gen_contexts(
             AUTOIDX_TO_ROTIDX = BsContext(
                     2**logN,
                     logBsSlots,
+                    composite_degree,
                     0,
                     openfhe_secretKeyDist,
                     None
@@ -175,6 +186,8 @@ def gen_contexts(
     gpufhe_context = Context.__FOR_SAVE_ONLY_Context(
         logN,
         logBsSlots_list,
+        register_word_size,
+        composite_degree,
         firstMod,
         dcrtBits,
         60,  # auxModSize of openfhe is 60 bits in default

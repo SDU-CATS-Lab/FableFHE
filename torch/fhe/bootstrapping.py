@@ -10,7 +10,6 @@ from .dev_tools.decorator_factory import decorator_factory
 
 Tensor = torch.Tensor
 NORMAL_CIPHER_SIZE = 2
-BASE_NUM_LEVELS_TO_DROP = 1
 R_UNIFORM = 6  # number of double-angle iterations in CKKS bootstrapping. Must be static because it is used in a static function.
 R_SPARSE = 3  # number of double-angle iterations in CKKS bootstrapping. Must be static because it is used in a static function.
 
@@ -23,8 +22,10 @@ def assign_scaling_factor(cipher, target_sf, cryptoContext):
 def adjust_ciphertext(ciphertext, correction, L0, cryptoContext):
     rescale_tech = cryptoContext.rescaleTech
 
-    if rescale_tech == "FLEXIBLEAUTO" or rescale_tech == "FLEXIBLEAUTOEXT":
-        lvl = 0 if rescale_tech == "FLEXIBLEAUTO" else 1
+    composite_degree = cryptoContext.composite_degree
+    if (rescale_tech == "FLEXIBLEAUTO" or rescale_tech == "FLEXIBLEAUTOEXT"
+        or rescale_tech == "COMPOSITESCALINGAUTO" or rescale_tech == "COMPOSITESCALINGMANUAL"):
+        lvl = 0 if rescale_tech != "FLEXIBLEAUTOEXT" else 1
         if cryptoContext.L != L0:
             # Print error message and raise an exception to stop the program
             print("cryptoContext.L != L0")
@@ -33,6 +34,8 @@ def adjust_ciphertext(ciphertext, correction, L0, cryptoContext):
         source_sf = ciphertext.scaling_factor
         num_towers = ciphertext.cur_limbs
         mod_to_drop = float(cryptoContext.moduliQ_scalar[num_towers - 1])
+        for j in range(2, composite_degree+1):
+            mod_to_drop *= float(cryptoContext.moduliQ_scalar[num_towers - j])
         # in the case of FLEXIBLEAUTO, we need to bring the ciphertext to the right scale using a
         # a scaling multiplication. Note the at currently FLEXIBLEAUTO is only supported for NATIVEINT = 64.
         # So the other branch is for future purposes (in case we decide to add add the FLEXIBLEAUTO support
@@ -47,7 +50,7 @@ def adjust_ciphertext(ciphertext, correction, L0, cryptoContext):
         ciphertext = homo_ops.homo_mul_scalar_double(
             ciphertext, adjustment_factor, cryptoContext
         )
-        ciphertext = homo_ops.force_rescale(ciphertext, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        ciphertext = homo_ops.force_rescale(ciphertext, composite_degree, cryptoContext)
         ciphertext = assign_scaling_factor(ciphertext, target_sf, cryptoContext)
 
     else:
@@ -55,11 +58,12 @@ def adjust_ciphertext(ciphertext, correction, L0, cryptoContext):
         # This step is needed so we could use a scaling factor of up to 2^59 with q9 ~= 2^60.
         cnst = math.pow(2, -correction)
         ciphertext = homo_ops.homo_mul_scalar_double(ciphertext, cnst, cryptoContext)
-        ciphertext = homo_ops.force_rescale(ciphertext, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        ciphertext = homo_ops.force_rescale(ciphertext, composite_degree, cryptoContext)
     return ciphertext
 
 
 def apply_double_angle_iterations(ciphertext, cryptoContext):
+    composite_degree = cryptoContext.composite_degree
     if cryptoContext.secretKeyDist == "UNIFORM_TERNARY":
         r = R_UNIFORM
     elif cryptoContext.secretKeyDist == "SPARSE_TERNARY":
@@ -72,7 +76,7 @@ def apply_double_angle_iterations(ciphertext, cryptoContext):
         ciphertext = homo_ops.homo_add(ciphertext, ciphertext, cryptoContext)
         scalar = -1.0 / math.pow((2.0 * math.pi), math.pow(2.0, j - r))
         ciphertext = homo_ops.homo_add_scalar_double(ciphertext, scalar, cryptoContext)
-        ciphertext = homo_ops.homo_rescale(ciphertext, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        ciphertext = homo_ops.homo_rescale(ciphertext, composite_degree, cryptoContext)
     return ciphertext
 
 
@@ -196,10 +200,10 @@ def coeffs_slots_conversion(ciphertext, direction: str, slots: int, level_budget
     loop_range = list(range(level_budget) if direction == 'S2C' else reversed(range(level_budget)))
     result = ciphertext
     logSlots = int(math.log2(slots))
-
+    composite_degree = cryptoContext.composite_degree
     for s in loop_range:
         if not s == loop_range[0]:
-            result = homo_ops.force_rescale(result, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            result = homo_ops.force_rescale(result, composite_degree, cryptoContext)
         if s == loop_range[-1] and rem:
             giant_step = rem_giant
             baby_step = rem_baby
@@ -319,6 +323,36 @@ def mod_raise(cipher, L0, cryptoContext):
         )
     return cipher.cipher_like(cv, L0)
 
+def extend_ciphertext(cipher, L0, cryptoContext):
+    cv = [
+          torch.extend_ciphertext(
+            cryptoContext.mod_raise_out,
+            cv,
+            N=cryptoContext.N,
+            L0=L0,
+            L=cryptoContext.L,
+            composite_degree=cryptoContext.composite_degree,
+            qjProduct=cryptoContext.qjProduct,
+            qj=cryptoContext.qj,
+            qhat_inv_modqj=cryptoContext.qhat_inv_modqj,
+            qjProductD=cryptoContext.qjProductD,
+            qjProduct_mod=cryptoContext.qjProduct_mod,
+            qjProduct_psinv=cryptoContext.qjProduct_psinv,
+            qj_psinv = cryptoContext.qj_psinv,
+            qhat_inv_modqj_mod=cryptoContext.qhat_inv_modqj_mod,
+            qhat_inv_modqj_psinv=cryptoContext.qhat_inv_modqj_psinv,
+            qjProductD_psinv=cryptoContext.qjProductD_psinv,
+            primes=cryptoContext.primes,
+            inverse_power_of_roots_div_two=cryptoContext.inverse_power_of_roots_div_two,
+            inverse_scaled_power_of_roots_div_two=cryptoContext.inverse_scaled_power_of_roots_div_two,
+            power_of_roots_shoup=cryptoContext.power_of_roots_shoup,
+            power_of_roots=cryptoContext.power_of_roots,
+            barret_ratio=cryptoContext.barret_ratio,
+            barret_k=cryptoContext.barret_k,
+        ).reshape(-1, cryptoContext.N)
+        for cv in cipher.cv
+    ]
+    return cipher.cipher_like(cv, L0)
 
 @decorator_factory
 def mult_by_monomial_inplace(cipher, monomial_degree, cryptoContext):
@@ -328,7 +362,7 @@ def mult_by_monomial_inplace(cipher, monomial_degree, cryptoContext):
 
 
 # note: EvalBootstrap in ckksrns-fhe.cpp
-#@utils.profile_pytorch_function
+# @utils.profile_pytorch_function
 def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
     M = cryptoContext.M
     N = cryptoContext.N
@@ -337,7 +371,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
     # precom = cryptoContext.BsContext
     moduliQ_scalar = cryptoContext.moduliQ_scalar
     rescaleTech = cryptoContext.rescaleTech
-
+    composite_degree = cryptoContext.composite_degree
 
     if rescaleTech == "FLEXIBLEAUTOEXT":
         assert False, "FLEXIBLEAUTOEXT is not supported yet."
@@ -346,7 +380,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         # todo: to be implemented, should raise less modulus
 
     q = moduliQ_scalar[0]
-    q_double = float(q)
+    q_double = cryptoContext.GetBigModulus()
 
     p = cryptoContext.dcrtBits  # Equivalent to dcrbits in OpenFHE
     powP = 2**p
@@ -355,6 +389,8 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
     if (
         rescaleTech == "FLEXIBLEAUTO"
         or rescaleTech == "FLEXIBLEAUTOEXT"
+        or rescaleTech == "COMPOSITESCALINGAUTO"
+        or rescaleTech == "COMPOSITESCALINGMANUAL"
     ):
         tmp = utils.round_half_away_from_zero(-0.265 * (2 * math.log2(M / 2) + math.log2(slots)) + 19.1)
         if tmp < 7:
@@ -367,7 +403,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         correctionFactor = 9
 
 
-    if deg > int(correctionFactor):
+    if deg > int(correctionFactor) and rescaleTech != "COMPOSITESCALINGAUTO" and rescaleTech!= "COMPOSITESCALINGMANUAL":
         print(
             "Warning: Degree [",
             deg,
@@ -380,7 +416,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
             correctionFactor - deg
     )  # fixme: originally a uint32_t in OpenFHE
     post = 2**deg
-    pre = 1.0 / post
+    pre = cryptoContext.GetScalingFactorReal(cryptoContext.L)/q_double if composite_degree>1 else 1.0 / post
     scalar = round(post)
 
     # -------------------
@@ -393,18 +429,32 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
     # Increasing the modulus
 
     tmp = ciphertext
-    tmp = homo_ops.force_rescale(tmp, tmp.noise_deg - 1, cryptoContext)
+    tmp = homo_ops.force_rescale(tmp, (tmp.noise_deg - 1) * composite_degree, cryptoContext)
 
     needs_boot_adjust = getattr(cryptoContext, "needs_boot_adjust", True)
     if needs_boot_adjust:
         tmp = adjust_ciphertext(tmp, correction, L0, cryptoContext)
 
-    # We only use the level 0 ciphertext here. All other towers are automatically ignored to make
-    # CKKS bootstrapping faster.
-    raised = mod_raise(tmp, L0, cryptoContext)
+    if composite_degree > 1:
+        raised = extend_ciphertext(tmp, L0, cryptoContext)
+    else:
+        if cryptoContext.secretKeyDist == "SPARSE_ENCAPSULATE":
+            raise NotImplementedError
+        else:
+            # We only use the level 0 ciphertext here. All other towers are automatically ignored to make
+            # CKKS bootstrapping faster.
+            raised = mod_raise(tmp, L0, cryptoContext)
 
-    # In openFHE, K_UNIFORM = 512, K_SPARSE = 28, K_SPARSE is dealt in bs_matrix precompute
-    k = 1.0 if cryptoContext.secretKeyDist == "SPARSE_TERNARY" else 512
+    # In openFHE,
+    if cryptoContext.secretKeyDist == "SPARSE_TERNARY":
+        k = 1.0 # k = K_SPARSE; K_SPARSE = 28, K_SPARSE is dealt in bs_matrix precompute
+    elif cryptoContext.secretKeyDist == "SPARSE_ENCAPSULATED":
+        k = 1.0 # do not divide by k as we already did it during precomputation
+    else:
+        if (composite_degree == 1) or ((composite_degree == 2) and (N < (1 << 17))):
+            k=512 # K_UNIFORM = 512
+        else:
+            k=768 # K_UNIFORMEXT = 768
     constantEvalMult = pre * (1.0 / (k * N))
 
 
@@ -417,7 +467,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
 
     if slots == M // 4:  # FULLY PACKED CASE
         # need to call internal modular reduction so it also works for FLEXIBLEAUTO
-        raised = homo_ops.force_rescale(raised, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        raised = homo_ops.force_rescale(raised, composite_degree, cryptoContext)
 
         if isLTBootstrap:
             ctxtEnc = eval_linear_transform(precom.m_U0hatTPre, raised, cryptoContext)
@@ -430,8 +480,8 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         ctxtEncI = mult_by_monomial_inplace(ctxtEncI, 3 * M // 4, cryptoContext)
 
         if ctxtEnc.noise_deg == 2: # noise_deg of ctxtEnc and ctxtEncI should be the same
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
-            ctxtEncI = homo_ops.force_rescale(ctxtEncI, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
+            ctxtEncI = homo_ops.force_rescale(ctxtEncI, composite_degree, cryptoContext)
 
         # ---------------------------------
         # Running Approximate Mod Reduction
@@ -445,16 +495,17 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         )
 
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
-            ctxtEncI = homo_ops.force_rescale(ctxtEncI, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
+            ctxtEncI = homo_ops.force_rescale(ctxtEncI, composite_degree, cryptoContext)
         ctxtEnc = apply_double_angle_iterations(ctxtEnc, cryptoContext)
         ctxtEncI = apply_double_angle_iterations(ctxtEncI, cryptoContext)
 
-        mult_by_monomial_inplace(ctxtEncI, M // 4, cryptoContext)
+        mult_by_monomial_inplace(ctxtEncI, slots, cryptoContext)
         ctxtEnc = homo_ops.homo_add(ctxtEnc, ctxtEncI, cryptoContext)
 
         # scale the message back up after Chebyshev interpolation
-        ctxtEnc = homo_ops.homo_mul_scalar_int(ctxtEnc, scalar, cryptoContext)
+        if rescaleTech != "COMPOSITESCALINGAUTO" and rescaleTech != "COMPOSITESCALINGMANUAL":
+            ctxtEnc = homo_ops.homo_mul_scalar_int(ctxtEnc, scalar, cryptoContext)
 
         # --------------------
         # Running SlotToCoeff
@@ -463,7 +514,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         # In the case of FLEXIBLEAUTO, we need one extra tower
         # openfhetodo: See if we can remove the extra level in FLEXIBLEAUTO
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
 
         if isLTBootstrap:
             ctxtDec = eval_linear_transform(precom.m_U0Pre, ctxtEnc, cryptoContext)
@@ -482,7 +533,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         # ---------------------
         # Running CoeffsToSlots
         # ---------------------
-        raised = homo_ops.force_rescale(raised, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        raised = homo_ops.force_rescale(raised, composite_degree, cryptoContext)
 
         if isLTBootstrap:
             ctxtEnc = eval_linear_transform(precom.m_U0hatTPre, raised, cryptoContext)
@@ -492,7 +543,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         conj = homo_ops.homo_conjugate(ctxtEnc, cryptoContext)
         ctxtEnc = homo_ops.homo_add(ctxtEnc, conj, cryptoContext)
         if ctxtEnc.noise_deg ==2 :
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, 1, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
 
         # ---------------------------------
         # Running Approximate Mod Reduction
@@ -501,15 +552,14 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         # Evaluate Chebyshev series for the sine wave
         ctxtEnc = approx.eval_bootstrapping_chebyshev(ctxtEnc, -1, 1, cryptoContext)
 
-
-
-
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
         ctxtEnc = apply_double_angle_iterations(ctxtEnc, cryptoContext)
 
-        # scale the message back up after Chebyshev interpolation
-        ctxtEnc = homo_ops.homo_mul_scalar_int(ctxtEnc, scalar, cryptoContext)
+        #  TODO: YSP Can be extended to FLEXIBLE* scaling techniques as well as the closeness of 2^p to moduli is no longer needed
+        if rescaleTech != "COMPOSITESCALINGAUTO" and rescaleTech != "COMPOSITESCALINGMANUAL":
+            # scale the message back up after Chebyshev interpolation
+            ctxtEnc = homo_ops.homo_mul_scalar_int(ctxtEnc, scalar, cryptoContext)
 
         # --------------------
         # Running SlotToCoeff
@@ -517,7 +567,7 @@ def eval_bootstrap(ciphertext, L0, logBsSlots, level_budgets, cryptoContext):
         # In the case of FLEXIBLEAUTO, we need one extra tower
         # openfhetodo: See if we can remove the extra level in FLEXIBLEAUTO
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
 
         if isLTBootstrap:
             ctxtDec = eval_linear_transform(precom.m_U0Pre, ctxtEnc, cryptoContext)
@@ -543,7 +593,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
     # precom = cryptoContext.BsContext
     moduliQ_scalar = cryptoContext.moduliQ_scalar
     rescaleTech = cryptoContext.rescaleTech
-
+    composite_degree = cryptoContext.composite_degree
 
     if rescaleTech == "FLEXIBLEAUTOEXT":
         assert False, "FLEXIBLEAUTOEXT is not supported yet."
@@ -552,7 +602,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         # todo: to be implemented, should raise less modulus
 
     q = moduliQ_scalar[0]
-    q_double = float(q)
+    q_double = cryptoContext.GetBigModulus()
 
     p = cryptoContext.dcrtBits  # Equivalent to dcrbits in OpenFHE
     powP = 2**p
@@ -618,7 +668,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
     # Increasing the modulus
 
     tmp = ctxtDec
-    tmp = homo_ops.force_rescale(tmp, tmp.noise_deg - 1, cryptoContext)
+    tmp = homo_ops.force_rescale(tmp, (tmp.noise_deg - 1) * composite_degree, cryptoContext)
     tmp = adjust_ciphertext(tmp, correction, L0, cryptoContext)
 
     # We only use the level 0 ciphertext here. All other towers are automatically ignored to make
@@ -638,7 +688,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
 
     if slots == M // 4:  # FULLY PACKED CASE
         # need to call internal modular reduction so it also works for FLEXIBLEAUTO
-        raised = homo_ops.force_rescale(raised, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        raised = homo_ops.force_rescale(raised, composite_degree, cryptoContext)
 
         if isLTBootstrap:
             ctxtEnc = eval_linear_transform(precom.m_U0hatTPre, raised, cryptoContext)
@@ -651,8 +701,8 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         ctxtEncI = mult_by_monomial_inplace(ctxtEncI, 3 * M // 4, cryptoContext)
 
         if ctxtEnc.noise_deg == 2: # noise_deg of ctxtEnc and ctxtEncI should be the same
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
-            ctxtEncI = homo_ops.force_rescale(ctxtEncI, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
+            ctxtEncI = homo_ops.force_rescale(ctxtEncI, composite_degree, cryptoContext)
 
         # ---------------------------------
         # Running Approximate Mod Reduction
@@ -666,8 +716,8 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         )
 
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
-            ctxtEncI = homo_ops.force_rescale(ctxtEncI, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
+            ctxtEncI = homo_ops.force_rescale(ctxtEncI, composite_degree, cryptoContext)
         ctxtEnc = apply_double_angle_iterations(ctxtEnc, cryptoContext)
         ctxtEncI = apply_double_angle_iterations(ctxtEncI, cryptoContext)
 
@@ -684,7 +734,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         # In the case of FLEXIBLEAUTO, we need one extra tower
         # openfhetodo: See if we can remove the extra level in FLEXIBLEAUTO
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
 
         # if isLTBootstrap:
         #     ctxtDec = eval_linear_transform(precom.m_U0Pre, ctxtEnc, cryptoContext)
@@ -703,7 +753,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         # ---------------------
         # Running CoeffsToSlots
         # ---------------------
-        raised = homo_ops.force_rescale(raised, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+        raised = homo_ops.force_rescale(raised, composite_degree, cryptoContext)
 
         if isLTBootstrap:
             ctxtEnc = eval_linear_transform(precom.m_U0hatTPre, raised, cryptoContext)
@@ -714,7 +764,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         ctxtEnc = homo_ops.homo_add(ctxtEnc, conj, cryptoContext)
 
         if ctxtEnc.noise_deg ==2 :
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, 1, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
 
         # ---------------------------------
         # Running Approximate Mod Reduction
@@ -724,7 +774,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         ctxtEnc = approx.eval_bootstrapping_chebyshev(ctxtEnc, -1, 1, cryptoContext)
 
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
         ctxtEnc = apply_double_angle_iterations(ctxtEnc, cryptoContext)
 
         # scale the message back up after Chebyshev interpolation
@@ -736,7 +786,7 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
         # In the case of FLEXIBLEAUTO, we need one extra tower
         # openfhetodo: See if we can remove the extra level in FLEXIBLEAUTO
         if rescaleTech != "FIXEDMANUAL":
-            ctxtEnc = homo_ops.force_rescale(ctxtEnc, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+            ctxtEnc = homo_ops.force_rescale(ctxtEnc, composite_degree, cryptoContext)
 
         # if isLTBootstrap:
         #     ctxtDec = eval_linear_transform(precom.m_U0Pre, ctxtEnc, cryptoContext)
@@ -757,12 +807,10 @@ def eval_slim_bootstrap(ciphertext, L0, logBsSlots, level_budgets,cryptoContext)
 @utils.profile_python_function
 def homo_bootstrap(cipher, L0, logBsSlots, level_budgets, cryptoContext):
 
-    # cryptoContext.BsContext = cryptoContext.BsContext_map[str(logBsSlots)]
-
     result = eval_bootstrap(cipher, L0, logBsSlots, level_budgets, cryptoContext)
 
     # added by yhh. FLEXIBLEAUTO can handle noise_deg=2, therefore no need to rescale
-    result = homo_ops.homo_rescale(result, result.noise_deg - 1, cryptoContext)
+    result = homo_ops.homo_rescale(result, (result.noise_deg - 1)*cryptoContext.composite_degree, cryptoContext)
 
     return result
 
@@ -770,6 +818,9 @@ def homo_double_bootstrap(cipher, L0, logBsSlots, level_budgets, precision, cryp
 
     # if cryptoContext.config.AUTO_LOAD_KEYS == True:
     #     cryptoContext.BsContext = cryptoContext.BsContext_map[str(logBsSlots)]
+
+    composite_degree = cryptoContext.composite_degree
+    rescaleTech = cryptoContext.rescaleTech
 
     initSizeQ = cipher.cur_limbs
 
@@ -785,7 +836,7 @@ def homo_double_bootstrap(cipher, L0, logBsSlots, level_budgets, precision, cryp
 
     # Step 3: Bootstrap the initial ciphertext.
     ctInitialBootstrap = eval_bootstrap(cipher, L0, logBsSlots, level_budgets, cryptoContext)
-    ctInitialBootstrap = homo_ops.force_rescale(ctInitialBootstrap, ctInitialBootstrap.noise_deg - 1, cryptoContext)
+    ctInitialBootstrap = homo_ops.force_rescale(ctInitialBootstrap, (ctInitialBootstrap.noise_deg - 1) * composite_degree, cryptoContext)
 
     # Step 4: Scale up by powerOfTwoModulus.
     ctInitialBootstrap = homo_ops.homo_mul_scalar_int(ctInitialBootstrap, powerOfTwoModulus, cryptoContext)
@@ -797,7 +848,9 @@ def homo_double_bootstrap(cipher, L0, logBsSlots, level_budgets, precision, cryp
     # If we start with more towers, than we obtain from bootstrapping, return the original ciphertext.
     if bootstrappingSizeQ <= initSizeQ:
         return cipher.deep_copy()
-    ctBootstrappedScaledDown.cur_limbs = cipher.cur_limbs # note: hard adjust, drop limbs regardless of the rescaleTech
+    # TODO: YSP Can be removed for FLEXIBLE* scaling techniques as well as the closeness of 2^p to moduli is no longer needed
+    if (rescaleTech != "COMPOSITESCALINGAUTO" and rescaleTech!= "COMPOSITESCALINGMANUAL"):
+        ctBootstrappedScaledDown.cur_limbs = cipher.cur_limbs # note: hard adjust, drop limbs regardless of the rescaleTech
 
 
     # Step 6 and 7: Calculate the bootstrapping error by subtracting the original ciphertext from the bootstrapped ciphertext. Mod down to q is done implicitly.
@@ -805,7 +858,7 @@ def homo_double_bootstrap(cipher, L0, logBsSlots, level_budgets, precision, cryp
 
     # Step 8: Bootstrap the error.
     ctBootstrappingError = eval_bootstrap(ctBootstrappingError, L0, logBsSlots, level_budgets, cryptoContext)
-    ctBootstrappingError = homo_ops.force_rescale(ctBootstrappingError, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+    ctBootstrappingError = homo_ops.force_rescale(ctBootstrappingError, composite_degree, cryptoContext)
 
     # Step 9: Subtract the bootstrapped error from the initial bootstrap to get even lower error.
     finalCiphertext = homo_ops.homo_sub(ctInitialBootstrap, ctBootstrappingError, cryptoContext)
@@ -814,6 +867,6 @@ def homo_double_bootstrap(cipher, L0, logBsSlots, level_budgets, precision, cryp
     finalCiphertext = homo_ops.homo_mul_scalar_double(finalCiphertext, 1.0 / powerOfTwoModulus, cryptoContext)
 
     # added by yhh. FLEXIBLEAUTO can handle noise_deg=2, therefore no need to rescale
-    finalCiphertext = homo_ops.homo_rescale(finalCiphertext, finalCiphertext.noise_deg - 1, cryptoContext)
+    finalCiphertext = homo_ops.homo_rescale(finalCiphertext, (finalCiphertext.noise_deg - 1) * composite_degree, cryptoContext)
 
     return finalCiphertext

@@ -3,14 +3,12 @@ from .context import *
 from . import homo_ops
 import numpy as np
 
-BASE_NUM_LEVELS_TO_DROP = 1 #todo: to be removed, or move to cryptoContext
-
 
 def eval_linear_wsum_mutable(ciphertexts, constants, cryptoContext: Context):
     if cryptoContext.rescaleTech != "FIXEDMANUAL":
         target_idx = min(range(len(ciphertexts)), key=lambda i: ciphertexts[i].cur_limbs - ciphertexts[i].noise_deg)
         if ciphertexts[target_idx].noise_deg == 2:
-            ciphertexts[target_idx] = homo_ops.force_rescale(ciphertexts[target_idx], 1, cryptoContext)
+            ciphertexts[target_idx] = homo_ops.force_rescale(ciphertexts[target_idx], cryptoContext.composite_degree, cryptoContext)
         for i in range(len(ciphertexts)):
             ciphertexts[i] = homo_ops.adjust_to(
                 ciphertexts[i], ciphertexts[target_idx].cur_limbs, ciphertexts[target_idx].noise_deg, ciphertexts[target_idx].scaling_factor, cryptoContext
@@ -20,7 +18,7 @@ def eval_linear_wsum_mutable(ciphertexts, constants, cryptoContext: Context):
     for i in range(1, len(constants)):
         tmp = homo_ops.homo_mul_scalar_double(ciphertexts[i], constants[i], cryptoContext)
         wsum = homo_ops.homo_add(wsum, tmp, cryptoContext)
-    wsum = homo_ops.homo_rescale(wsum, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+    wsum = homo_ops.homo_rescale(wsum, cryptoContext.composite_degree, cryptoContext)
     return wsum
 
 
@@ -116,7 +114,7 @@ def inner_eval_chebyshev_ps(coefficients,
         if dc == 1:
             if divcs_q[1] != 1:
                 cu = homo_ops.homo_mul_scalar_double(T[0], divcs_q[1], cryptoContext)
-                cu = homo_ops.homo_rescale(cu, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+                cu = homo_ops.homo_rescale(cu, cryptoContext.composite_degree, cryptoContext)
             else:
                 cu = T[0]
         else:
@@ -182,12 +180,12 @@ def inner_eval_chebyshev_ps(coefficients,
         result = homo_ops.homo_add_scalar_double(T2[m - 1], divcs_q[0] / 2, cryptoContext)
 
     result = homo_ops.homo_mul(result, qu, cryptoContext)
-    result = homo_ops.homo_rescale(result, BASE_NUM_LEVELS_TO_DROP, cryptoContext)
+    result = homo_ops.homo_rescale(result, cryptoContext.composite_degree, cryptoContext)
     result = homo_ops.homo_add(result, su, cryptoContext)
 
     return result
 
-def get_params(secretKeyDist):
+def get_params(secretKeyDist, composite_degree, N):
     if secretKeyDist == "SPARSE_TERNARY":
         k = 7
         m = 3
@@ -254,126 +252,131 @@ def get_params(secretKeyDist):
                 1.0,
             ]
         )
+    elif secretKeyDist == "SPARSE_ENCAPSULATED":
+        raise NotImplementedError
     else:
-        k = 6
-        m = 4
-        divqr_q = np.array(
-            [
-                6.9497600491054290e-01,
-                1.5075659923541847e-02,
-                -5.0233074759606788e-01,
-                -9.4571349359752407e-03,
-                2.7941005703366972e-01,
-                4.7345067850310439e-03,
-                -1.2729880216016740e-01,
-                -1.9798642689796545e-03,
-                4.9195677869633810e-02,
-                7.1106471834114966e-04,
-                -1.6497006061515631e-02,
-                -2.2352368627245097e-04,
-                4.8781149658186527e-03,
-                6.2360769728977259e-05,
-                -1.2874704946877972e-03,
-                -1.5607201790475593e-05,
-                3.0620030291844116e-04,
-                3.5341608360440269e-06,
-                -6.6133688758953800e-05,
-                -7.2921818268558850e-07,
-                1.3055393804350821e-05,
-                1.3791568733237984e-07,
-                -2.3685622375284772e-06,
-                -2.4030266570614624e-08,
-                3.9678679895296662e-07,
-                3.8744091942201708e-09,
-                -6.1630836065047186e-08,
-                -5.8027612677471620e-10,
-                8.9081808596347400e-09,
-                8.1010273395832156e-11,
-                -1.2020982561426954e-09,
-                -1.0574664739365698e-11,
-                1.5188641355870345e-10,
-                1.2935913264412094e-12,
-                -1.8016240185107980e-11,
-                -1.4879389855058450e-13,
-                2.0114846118334488e-12,
-                1.6340237527601039e-14,
-                -2.1223472417710746e-13,
-                -1.7919498594090307e-15,
-                2.2843150592062770e-14,
-                0.0000000000000000e00,
-                2.0000000000000000e00,
-            ]
-        )
-        divcs_q = np.array(
-            [
-                -7.2346249482043945e-01,
-                -5.8624766264825747e-04,
-                -5.0944076707358829e-02,
-                1.0324286361991016e-02,
-                -6.8206402964557211e-02,
-                -1.6291771595364480e-02,
-            ]
-        )
-        s2 = np.array(
-            [
-                3.9925918972600116e-01,
-                4.1145403219203028e-03,
-                -1.8235175231313211e-02,
-                -1.2610653952719340e-02,
-                2.8758646670247762e-01,
-                7.1082491955162096e-03,
-                -8.5570641881432696e-01,
-                -7.9326949369856407e-03,
-                2.4129727753976357e-01,
-                3.3790703055063117e-03,
-                2.0707743824677474e-01,
-                8.0275114432424059e-04,
-                1.7945499861112815e-01,
-                4.8112939341447792e-03,
-                8.5282908239589103e-02,
-                5.2930062046256110e-03,
-                -4.6427041843243977e-02,
-                4.7840515232640164e-03,
-                -1.7718605082654609e-01,
-                1.6077363022353442e-03,
-                -2.2701785866927471e-01,
-                -2.8115966949872331e-03,
-                -1.3123360552644656e-01,
-                -5.6352028739135845e-03,
-                7.8818717503706712e-02,
-                -3.7867513899410860e-03,
-                2.3226543877935715e-01,
-                2.1115426273585532e-03,
-                1.3984859250790091e-01,
-                5.9369332741118662e-03,
-                -1.3915168832121910e-01,
-                1.8563000239210160e-03,
-                -2.3269686348640464e-01,
-                -5.4025808040419360e-03,
-                5.7484353608334406e-02,
-                -3.5538996706805082e-03,
-                2.5424003264451761e-01,
-                2.1906500836275766e-02,
-                3.1205132805949077e-03,
-                -7.8987913855752667e-03,
-                -2.2278168390589351e-01,
-                -5.3763068525559737e-03,
-                1.0000000000000000e00,
-            ]
-        )
+        if (composite_degree == 1) or ((composite_degree == 2) and (N < (1 << 17))):
+            k = 6
+            m = 4
+            divqr_q = np.array(
+                [
+                    6.9497600491054290e-01,
+                    1.5075659923541847e-02,
+                    -5.0233074759606788e-01,
+                    -9.4571349359752407e-03,
+                    2.7941005703366972e-01,
+                    4.7345067850310439e-03,
+                    -1.2729880216016740e-01,
+                    -1.9798642689796545e-03,
+                    4.9195677869633810e-02,
+                    7.1106471834114966e-04,
+                    -1.6497006061515631e-02,
+                    -2.2352368627245097e-04,
+                    4.8781149658186527e-03,
+                    6.2360769728977259e-05,
+                    -1.2874704946877972e-03,
+                    -1.5607201790475593e-05,
+                    3.0620030291844116e-04,
+                    3.5341608360440269e-06,
+                    -6.6133688758953800e-05,
+                    -7.2921818268558850e-07,
+                    1.3055393804350821e-05,
+                    1.3791568733237984e-07,
+                    -2.3685622375284772e-06,
+                    -2.4030266570614624e-08,
+                    3.9678679895296662e-07,
+                    3.8744091942201708e-09,
+                    -6.1630836065047186e-08,
+                    -5.8027612677471620e-10,
+                    8.9081808596347400e-09,
+                    8.1010273395832156e-11,
+                    -1.2020982561426954e-09,
+                    -1.0574664739365698e-11,
+                    1.5188641355870345e-10,
+                    1.2935913264412094e-12,
+                    -1.8016240185107980e-11,
+                    -1.4879389855058450e-13,
+                    2.0114846118334488e-12,
+                    1.6340237527601039e-14,
+                    -2.1223472417710746e-13,
+                    -1.7919498594090307e-15,
+                    2.2843150592062770e-14,
+                    0.0000000000000000e00,
+                    2.0000000000000000e00,
+                ]
+            )
+            divcs_q = np.array(
+                [
+                    -7.2346249482043945e-01,
+                    -5.8624766264825747e-04,
+                    -5.0944076707358829e-02,
+                    1.0324286361991016e-02,
+                    -6.8206402964557211e-02,
+                    -1.6291771595364480e-02,
+                ]
+            )
+            s2 = np.array(
+                [
+                    3.9925918972600116e-01,
+                    4.1145403219203028e-03,
+                    -1.8235175231313211e-02,
+                    -1.2610653952719340e-02,
+                    2.8758646670247762e-01,
+                    7.1082491955162096e-03,
+                    -8.5570641881432696e-01,
+                    -7.9326949369856407e-03,
+                    2.4129727753976357e-01,
+                    3.3790703055063117e-03,
+                    2.0707743824677474e-01,
+                    8.0275114432424059e-04,
+                    1.7945499861112815e-01,
+                    4.8112939341447792e-03,
+                    8.5282908239589103e-02,
+                    5.2930062046256110e-03,
+                    -4.6427041843243977e-02,
+                    4.7840515232640164e-03,
+                    -1.7718605082654609e-01,
+                    1.6077363022353442e-03,
+                    -2.2701785866927471e-01,
+                    -2.8115966949872331e-03,
+                    -1.3123360552644656e-01,
+                    -5.6352028739135845e-03,
+                    7.8818717503706712e-02,
+                    -3.7867513899410860e-03,
+                    2.3226543877935715e-01,
+                    2.1115426273585532e-03,
+                    1.3984859250790091e-01,
+                    5.9369332741118662e-03,
+                    -1.3915168832121910e-01,
+                    1.8563000239210160e-03,
+                    -2.3269686348640464e-01,
+                    -5.4025808040419360e-03,
+                    5.7484353608334406e-02,
+                    -3.5538996706805082e-03,
+                    2.5424003264451761e-01,
+                    2.1906500836275766e-02,
+                    3.1205132805949077e-03,
+                    -7.8987913855752667e-03,
+                    -2.2278168390589351e-01,
+                    -5.3763068525559737e-03,
+                    1.0000000000000000e00,
+                ]
+            )
+        else:
+            raise NotImplementedError
     return k, m, divqr_q, divcs_q, s2
 
 
 # note: EvalChebyshevSeriesPS in ckksrns-advancedshe.cpp
 # @profile_pytorch_function
 def eval_bootstrapping_chebyshev(x, a, b, cryptoContext):
-    k, m, divqr_q, divcs_q, s2 = get_params(cryptoContext.secretKeyDist)
+    k, m, divqr_q, divcs_q, s2 = get_params(cryptoContext.secretKeyDist, cryptoContext.composite_degree, cryptoContext.N)
 
     T = [x]
     alpha = 2 / (b - a)
     if not math.isclose(alpha, 1.0):
         T[0] = homo_ops.homo_mul_scalar_double(x, alpha, cryptoContext)
-        T[0] = homo_ops.homo_rescale(T[0], 1, cryptoContext)
+        T[0] = homo_ops.homo_rescale(T[0], cryptoContext.composite_degree, cryptoContext)
     beta = 2 * a / (b - a)
     if not math.isclose(beta, -1.0):
         T[0] = homo_ops.homo_add_scalar_double(T[0], -1.0 - beta, cryptoContext)
@@ -381,7 +384,7 @@ def eval_bootstrapping_chebyshev(x, a, b, cryptoContext):
     for i in range(2, k + 1):
         prod = homo_ops.homo_mul(T[i // 2 - 1], T[(i + 1) // 2 - 1], cryptoContext)
         tmp = homo_ops.homo_add(prod, prod, cryptoContext)
-        tmp = homo_ops.homo_rescale(tmp, 1, cryptoContext)
+        tmp = homo_ops.homo_rescale(tmp, cryptoContext.composite_degree, cryptoContext)
         if i & 1 == 1:  # i is odd
             tmp = homo_ops.homo_sub(tmp, T[0], cryptoContext)
         else:
@@ -397,7 +400,7 @@ def eval_bootstrapping_chebyshev(x, a, b, cryptoContext):
     for i in range(1, m):
         tmp = homo_ops.homo_square(T2[i - 1], cryptoContext)
         tmp = homo_ops.homo_add(tmp, tmp, cryptoContext)
-        tmp = homo_ops.homo_rescale(tmp, 1, cryptoContext)
+        tmp = homo_ops.homo_rescale(tmp, cryptoContext.composite_degree, cryptoContext)
         tmp = homo_ops.homo_add_scalar_double(tmp, -1.0, cryptoContext)
         T2.append(tmp)
 
@@ -409,7 +412,7 @@ def eval_bootstrapping_chebyshev(x, a, b, cryptoContext):
         # compute T_{k(2*m - 1)} = 2*T_{k(2^{m-1}-1)}(y)*T_{k*2^{m-1}}(y) - T_k(y)
         prod = homo_ops.homo_mul(T2km1, T2[i], cryptoContext)
         T2km1 = homo_ops.homo_add(prod, prod, cryptoContext)
-        T2km1 = homo_ops.homo_rescale(T2km1, 1, cryptoContext)
+        T2km1 = homo_ops.homo_rescale(T2km1, cryptoContext.composite_degree, cryptoContext)
         T2km1 = homo_ops.homo_sub(T2km1, T2[0], cryptoContext)
 
 
@@ -420,7 +423,7 @@ def eval_bootstrapping_chebyshev(x, a, b, cryptoContext):
         if dc == 1:
             if divcs_q[1] != 1:
                 cu = homo_ops.homo_mul_scalar_double(T[0], divcs_q[1], cryptoContext)
-                cu = homo_ops.homo_rescale(cu, 1, cryptoContext)
+                cu = homo_ops.homo_rescale(cu, cryptoContext.composite_degree, cryptoContext)
             else:
                 cu = T[0]
         else:
@@ -489,7 +492,7 @@ def eval_bootstrapping_chebyshev(x, a, b, cryptoContext):
 
 
     result = homo_ops.homo_mul(result, qu, cryptoContext)
-    result = homo_ops.homo_rescale(result, 1, cryptoContext)
+    result = homo_ops.homo_rescale(result, cryptoContext.composite_degree, cryptoContext)
     result = homo_ops.homo_add(result, su, cryptoContext)
 
 

@@ -11,7 +11,6 @@
 #include "ATen/native/fhe/cpu/CommonOperation.h"
 #include "ATen/native/fhe/cpu/NttImpl.h"
 #include "ATen/native/fhe/cpu/arithmetic.h"
-
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 namespace {
@@ -120,7 +119,7 @@ void drop_last_element_scale_template(
       param_primes,
       switch_modulus_map);
 
-  const int64_t start_op2_idx = (L - curr_limbs + l) * (L - 1);
+  const int64_t start_op2_idx = (L - curr_limbs) * (L - 1);
   const_mult_batch(
       to_ptr,
       to_ptr,

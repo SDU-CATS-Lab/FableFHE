@@ -157,6 +157,7 @@ class BsContext:
         self,
         N,
         logslot,
+        composite_degree,
         correctionFactor,
         secretKeyDist,
         BOOT_CNST
@@ -183,7 +184,7 @@ class BsContext:
             self.m_U0PreFFT_limbs = BOOT_CNST["S2C_limbs"]
             self.m_U0hatTPreFFT_scaling_factor = BOOT_CNST["U0hatTPreFFTScalingFactor"]
             self.m_U0PreFFT_scaling_factor = BOOT_CNST["U0PreFFTScalingFactor"]
-
+        # Coefficients of the Chebyshev series interpolating 1/(2 Pi) Sin(2 Pi K x)
         coefficientsSparse = np.array(
             [
                 -0.18646470117093214, 0.036680543700430925, -0.20323558926782626, 0.029327390306199311,
@@ -374,6 +375,8 @@ class BsContext:
             if (
                 rescale_tech == "FLEXIBLEAUTO"
                 or rescale_tech == "FLEXIBLEAUTOEXT"
+                or rescale_tech == "COMPOSITESCALINGAUTO"
+                or rescale_tech == "COMPOSITESCALINGMANUAL"
             ):
                 # 实验结果得出的最佳精度对应的默认 correction factors
                 tmp = round_half_away_from_zero(-0.265 * (2 * math.log2(M / 2) + math.log2(slots)) + 19.1)
@@ -432,15 +435,15 @@ class BsContext:
 
         K_SPARSE = 28
         q = context.moduliQ[0]
-        q_double = float(q)
+        q_double = context.GetBigModulus()
         factor = 1 << int(round(math.log2(q_double)))
         pre = q_double / factor
         k = K_SPARSE if context.secretKeyDist == "SPARSE_TERNARY" else 1.0 # if context.secretKeyDist == "UNIFORM_TERNARY", the k is handled in the `constantEvalMult` in BS procedure
         scaleEnc = pre / k # k is for homo_mod implemented by eval_chebyshev_series, pre is probably for bs precision issues
         scaleDec = 1 / pre # pre is probably for bs precision issues (https://openfhe.discourse.group/t/scaling-factor-for-bootstrap-matrices/2002)
 
-        lEnc = context.L - self.paramsEnc.level_budget - 1 # todo: could be set outside to support random lRemain
-        lDec = maxMultDepthRemaining + 1 # todo: could be set outside to support random lRemain
+        lEnc = context.L - (self.paramsEnc.level_budget - 1)*context.composite_degree # todo: could be set outside to support random lRemain # -1 for adjustion by mult constantEvalMult
+        lDec = (maxMultDepthRemaining + 1)*context.composite_degree # todo: could be set outside to support random lRemain
 
         self.m_U0hatTPreFFT = self.eval_coeffs_to_slots_precompute(self.logslot, level_budget, dim1, scaleEnc, lEnc, context)
         self.m_U0PreFFT = self.eval_slots_to_coeffs_precompute(self.logslot, level_budget, dim1, scaleDec, lDec, context)

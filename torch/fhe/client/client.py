@@ -62,7 +62,7 @@ class OpenFHEContext:
         return gpufhe_cipher
 
     def encrypt(self, x, device, scale_deg, cur_limbs, slots):
-        ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, self.depth + 1-cur_limbs, None, slots)
+        ptx = self.cc.MakeCKKSPackedPlaintext(x, scale_deg, (self.depth + 1)*self.cc.GetCompositeDegree()-cur_limbs, None, slots)
         cipher = self.cc.Encrypt(self.publicKey, ptx)
         data = cipher.GetVectorOfData()
         cv = torch.tensor(data, device=device, dtype=torch.uint64).unsqueeze(1)
@@ -86,7 +86,7 @@ class OpenFHEContext:
         ptx = self.cc.MakeCKKSPackedPlaintext([0.0])
         cipher = self.cc.Encrypt(self.publicKey, ptx)
         cipher.SetNoiseScaleDeg(x.noise_deg)
-        cipher.SetLevel(self.depth + 1 - x.cur_limbs)
+        cipher.SetLevel(((self.depth + 1)*self.cc.GetCompositeDegree() - x.cur_limbs))
         cipher.SetScalingFactor(x.scaling_factor)
         cipher.SetSlots(x.slots)
 

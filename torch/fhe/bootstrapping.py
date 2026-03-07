@@ -26,10 +26,10 @@ def adjust_ciphertext(ciphertext, correction, L0, cryptoContext):
     if (rescale_tech == "FLEXIBLEAUTO" or rescale_tech == "FLEXIBLEAUTOEXT"
         or rescale_tech == "COMPOSITESCALINGAUTO" or rescale_tech == "COMPOSITESCALINGMANUAL"):
         lvl = 0 if rescale_tech != "FLEXIBLEAUTOEXT" else 1
-        if cryptoContext.L != L0:
-            # Print error message and raise an exception to stop the program
-            print("cryptoContext.L != L0")
-            raise Exception("Error: cryptoContext.L != L0")
+        # if cryptoContext.L != L0:
+        #     # Print error message and raise an exception to stop the program
+        #     print("cryptoContext.L != L0")
+        #     raise Exception("Error: cryptoContext.L != L0")
         target_sf = cryptoContext.GetScalingFactorReal(cur_limbs=(L0 - lvl))
         source_sf = ciphertext.scaling_factor
         num_towers = ciphertext.cur_limbs

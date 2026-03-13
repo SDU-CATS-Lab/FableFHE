@@ -11,6 +11,7 @@ __all__ = [
     'homo_bootstrap',
     'key_switch_P_ext', 'modup_to_ext', 'mult_rot_key_and_sum_ext', 'moddown_from_ext',
     'extract_cv',
+    'slot_resize',
     'encode',
     'try_load_context',
     'adjust_to'

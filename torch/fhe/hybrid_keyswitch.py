@@ -2,6 +2,9 @@ import torch
 from . import functional as F
 from .dev_tools.decorator_factory import decorator_factory
 
+# CUDA innerproduct_broadcast_cipher kernels are templated for up to 32 swks.
+_MAX_BROADCAST_SWK_BATCH = 32
+
 
 @decorator_factory
 def key_switch_P_ext(cipher, cryptoContext):
@@ -51,8 +54,43 @@ def modup_to_ext_and_mult_rotkey_DL(cipher, indexes, cryptoContext):
         swk.append(cryptoContext.get_rotation_key(norm_index))
         special_mod_start_list.append(special_mod_start)
 
-    sum_mult = F.cv_innerproduct_broadcast_cipher(digits.cv0(), digits.cur_limbs, torch.tensor(special_mod_start_list, dtype=torch.long).to(cryptoContext.device), swk,
-                                                  cryptoContext)
+    if not swk:
+        empty = torch.empty(
+            (0, 2, digits.cv0().shape[2], digits.cv0().shape[3]),
+            dtype=digits.cv.dtype,
+            device=digits.cv.device,
+        )
+        return digits.cipher_like(empty, is_ext=True)
+
+    special_mod_start_tensor = torch.tensor(
+        special_mod_start_list,
+        dtype=torch.long,
+        device=cryptoContext.device,
+    )
+
+    if len(swk) <= _MAX_BROADCAST_SWK_BATCH:
+        sum_mult = F.cv_innerproduct_broadcast_cipher(
+            digits.cv0(),
+            digits.cur_limbs,
+            special_mod_start_tensor,
+            swk,
+            cryptoContext,
+        )
+    else:
+        chunk_outputs = []
+        for start in range(0, len(swk), _MAX_BROADCAST_SWK_BATCH):
+            end = start + _MAX_BROADCAST_SWK_BATCH
+            chunk_outputs.append(
+                F.cv_innerproduct_broadcast_cipher(
+                    digits.cv0(),
+                    digits.cur_limbs,
+                    special_mod_start_tensor[start:end],
+                    swk[start:end],
+                    cryptoContext,
+                )
+            )
+        sum_mult = torch.cat(chunk_outputs, dim=0)
+
     res1 = digits.cipher_like(sum_mult, is_ext=True)
 
 

@@ -325,13 +325,15 @@ def _get_element_for_eval_mult(constant, cur_limbs, cryptoContext):
     factors = [0] * cur_limbs
     if large_abs >= bound:
         for i in range(cur_limbs):
-            reduced = large % cryptoContext.moduliQ_scalar[i]
-            factors[i] = reduced + cryptoContext.moduliQ_scalar[i] if reduced < 0 else reduced
+            modulus = int(cryptoContext.moduliQ_scalar[i])
+            reduced = large % modulus
+            factors[i] = reduced + modulus if reduced < 0 else reduced
     else:
         sc_constant = int(large)
         for i in range(cur_limbs):
-            reduced = sc_constant % int(cryptoContext.moduliQ_scalar[i])
-            factors[i] = reduced + cryptoContext.moduliQ_scalar[i] if reduced < 0 else reduced
+            modulus = int(cryptoContext.moduliQ_scalar[i])
+            reduced = sc_constant % modulus
+            factors[i] = reduced + modulus if reduced < 0 else reduced
 
     # Scale back up by approxFactor within the CRT multiplications.
     if log_approx > 0:

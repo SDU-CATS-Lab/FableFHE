@@ -13,7 +13,19 @@ def _drop_last_elements(ct, num_levels, cryptoContext):
     assert num_levels <= ct.cur_limbs and num_levels >= 0, \
         f"Assertion failed: num_levels = {num_levels}, ct.cur_limbs = {ct.cur_limbs}. " \
         "num_levels should be between 0 and ct.cur_limbs (inclusive)."
-    return ct.cipher_like(ct.cv[:, :, :ct.cur_limbs-num_levels].clone(), cur_limbs=ct.cur_limbs - num_levels)
+    target_cur_limbs = ct.cur_limbs - num_levels
+    if not ct.is_ext:
+        return ct.cipher_like(
+            ct.cv[:, :, :target_cur_limbs].clone(),
+            cur_limbs=target_cur_limbs,
+        )
+
+    # Ext tensors are laid out as [Q limbs | P limbs]. Drop only from Q limbs.
+    q_part = ct.cv[:, :, :target_cur_limbs, :]
+    p_part = ct.cv[:, :, ct.cur_limbs:, :]
+    cv = torch.cat([q_part, p_part], dim=2).clone()
+    return ct.cipher_like(cv, cur_limbs=target_cur_limbs)
+
 
 @decorator_factory
 def drop_last_elements(ct, num_levels, cryptoContext):
@@ -789,74 +801,6 @@ def homo_add_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
 
 
 @decorator_factory
-def homo_mul_pt(cipher: Cipher, plaintext: Plaintext, cryptoContext):
-    # if (isinstance(cipher, Cipher) and isinstance(plaintext, Plaintext)) :
-    #     in_ct, in_pt = cipher, plaintext
-    # elif (isinstance(cipher, Plaintext) and isinstance(plaintext, Cipher)):
-    #     in_ct, in_pt = plaintext, cipher
-    # else:
-    #     raise TypeError("Invalid parameters: one must be ciphertext and the other must be plaintext.")
-    assert False, "deprecated function"
-    assert cipher.cv.shape[0] == 2
-
-    if cipher.slots != plaintext.slots:
-        warnings.warn(
-            f"slots unequal! cipher.slots = {cipher.slots}, plaintext.slots = {plaintext.slots}",
-            Warning,
-        )
-    if cipher.cur_limbs != plaintext.cur_limbs:
-        warnings.warn(
-            f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function",
-            Warning,
-        )
-
-    if cipher.is_ext:
-        if (
-            # cipher.cur_limbs != plaintext.cur_limbs # to support requirement for bootstrapping with different remaining limbs
-            # or
-            cipher.noise_deg != plaintext.noise_deg
-            or cipher.scaling_factor != plaintext.scaling_factor
-            or cipher.is_ext != plaintext.is_ext
-        ):
-            raise ValueError(
-                f"Unequal values! Cipher and plaintext have mismatched properties:\n"
-                f"  cipher.cur_limbs = {cipher.cur_limbs}, plaintext.cur_limbs = {plaintext.cur_limbs}\n"
-                f"  cipher.noise_deg = {cipher.noise_deg}, plaintext.noise_deg = {plaintext.noise_deg}\n"
-                f"  cipher.scaling_factor = {cipher.scaling_factor}, plaintext.scaling_factor = {plaintext.scaling_factor}\n"
-                f"  cipher.is_ext = {cipher.is_ext}, plaintext.is_ext = {plaintext.is_ext}"
-            )
-        moduli = cryptoContext.QplusP_map[cipher.cur_limbs]
-        mu = cryptoContext.QmuplusPmu_map[cipher.cur_limbs]
-        plaintext_cv = torch.concat([plaintext.cv, plaintext.cv], dim=0) #TODO remove this
-        cv = F.cv_mul(cipher.cv, plaintext_cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
-        return cipher.cipher_like(
-            cv,
-            scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
-            noise_deg=cipher.noise_deg + plaintext.noise_deg,
-        )
-    else:
-        ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
-        res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
-        res0 = res0.deep_copy()
-        res1 = res1.deep_copy()
-
-        if res0.cv.shape[0] == 1:
-            res0.cv = torch.concat([res0.cv, res0.cv], dim=0)
-        elif res1.cv.shape[0] == 1:
-            res1.cv = torch.concat([res1.cv, res1.cv], dim=0)
-
-        moduli = cryptoContext.moduliQ
-        mu = cryptoContext.q_mu
-        cv = F.cv_mul(res0.cv, res1.cv, moduli, mu, res0.cur_limbs)
-
-        return res0.cipher_like(
-            cv,
-            scaling_factor=res0.scaling_factor * res1.scaling_factor,
-            noise_deg=res0.noise_deg + res1.noise_deg,
-        )
-
-
-@decorator_factory
 def homo_mul_pt_broadcast(cipher: Cipher, plaintext: Plaintext, cryptoContext):
     assert cipher.cv.shape[0] == 2
 
@@ -870,15 +814,17 @@ def homo_mul_pt_broadcast(cipher: Cipher, plaintext: Plaintext, cryptoContext):
             f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function",
             Warning,
         )
+    ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
+    res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
 
     if cipher.is_ext:
         if (
             # cipher.cur_limbs != plaintext.cur_limbs # to support requirement for bootstrapping with different remaining limbs
             # or
-            cipher.noise_deg != plaintext.noise_deg
+            res0.noise_deg != res1.noise_deg
             # or cipher.scaling_factor != plaintext.scaling_factor
-            or (abs(1-cipher.scaling_factor/plaintext.scaling_factor)>1e-8)  # to avoid precision issue from composite rescaling
-            or cipher.is_ext != plaintext.is_ext
+            or (abs(1-res0.scaling_factor/res1.scaling_factor)>1e-8)  # to avoid precision issue from composite rescaling
+            or res0.is_ext != res1.is_ext
         ):
             raise ValueError(
                 f"Unequal values! Cipher and plaintext have mismatched properties:\n"
@@ -887,17 +833,15 @@ def homo_mul_pt_broadcast(cipher: Cipher, plaintext: Plaintext, cryptoContext):
                 f"  cipher.scaling_factor = {cipher.scaling_factor}, plaintext.scaling_factor = {plaintext.scaling_factor}\n"
                 f"  cipher.is_ext = {cipher.is_ext}, plaintext.is_ext = {plaintext.is_ext}"
             )
-        moduli = cryptoContext.QplusP_map[cipher.cur_limbs]
-        mu = cryptoContext.QmuplusPmu_map[cipher.cur_limbs]
-        cv = F.cv_mul_pt_broadcast(cipher.cv, plaintext.cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
-        return cipher.cipher_like(
+        moduli = cryptoContext.QplusP_map[res0.cur_limbs]
+        mu = cryptoContext.QmuplusPmu_map[res0.cur_limbs]
+        cv = F.cv_mul_pt_broadcast(res0.cv, res1.cv, moduli, mu, res0.cur_limbs + cryptoContext.K)
+        return res0.cipher_like(
             cv,
-            scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
-            noise_deg=cipher.noise_deg + plaintext.noise_deg,
+            scaling_factor=res0.scaling_factor * res1.scaling_factor,
+            noise_deg=res0.noise_deg + res1.noise_deg,
         )
     else:
-        ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
-        res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
         moduli = cryptoContext.moduliQ
         mu = cryptoContext.q_mu
         cv = F.cv_mul_pt_broadcast(res0.cv, res1.cv, moduli, mu, res0.cur_limbs)
@@ -921,14 +865,16 @@ def homo_mul_pt_pairwise(cipher: Cipher, plaintext: Plaintext, cryptoContext):
             f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function",
             Warning,
         )
+    ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
+    res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
 
     if cipher.is_ext:
         if (
             # cipher.cur_limbs != plaintext.cur_limbs
             # or # to support requirement for bootstrapping with different remaining limbs orignally
-            cipher.noise_deg != plaintext.noise_deg
-            or cipher.scaling_factor != plaintext.scaling_factor
-            or cipher.is_ext != plaintext.is_ext
+            res0.noise_deg != res1.noise_deg
+            or res0.scaling_factor != res1.scaling_factor
+            or res0.is_ext != res1.is_ext
         ):
             raise ValueError(
                 f"Unequal values! Cipher and plaintext have mismatched properties:\n"
@@ -937,25 +883,15 @@ def homo_mul_pt_pairwise(cipher: Cipher, plaintext: Plaintext, cryptoContext):
                 f"  cipher.scaling_factor = {cipher.scaling_factor}, plaintext.scaling_factor = {plaintext.scaling_factor}\n"
                 f"  cipher.is_ext = {cipher.is_ext}, plaintext.is_ext = {plaintext.is_ext}"
             )
-        if cipher.cur_limbs != plaintext.cur_limbs:
-            cv_ = torch.cat([
-                            plaintext.cv0()[:cipher.cur_limbs * cryptoContext.N],
-                            plaintext.cv0()[plaintext.cur_limbs * cryptoContext.N:]])
-            tmp_pt = plaintext.cipher_like(cv_)
-        else:
-            tmp_pt = plaintext
-        moduli = cryptoContext.QplusP_map[cipher.cur_limbs]
-        mu = cryptoContext.QmuplusPmu_map[cipher.cur_limbs]
-        cv = F.cv_mul_pt_pairwise(cipher.cv, tmp_pt.cv, moduli, mu, cipher.cur_limbs + cryptoContext.K)
-        return cipher.cipher_like(
+        moduli = cryptoContext.QplusP_map[res0.cur_limbs]
+        mu = cryptoContext.QmuplusPmu_map[res0.cur_limbs]
+        cv = F.cv_mul_pt_pairwise(res0.cv, res1.cv, moduli, mu, res0.cur_limbs + cryptoContext.K)
+        return res0.cipher_like(
             cv,
-            scaling_factor=cipher.scaling_factor * tmp_pt.scaling_factor,
-            noise_deg=cipher.noise_deg + tmp_pt.noise_deg,
+            scaling_factor=res0.scaling_factor * res1.scaling_factor,
+            noise_deg=res0.noise_deg + res1.noise_deg,
         )
     else:
-        ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
-        res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
-
         moduli = cryptoContext.moduliQ
         mu = cryptoContext.q_mu
         cv = F.cv_mul_pt_pairwise(res0.cv, res1.cv, moduli, mu, res0.cur_limbs)
@@ -1187,55 +1123,64 @@ def slot_resize(x, slots, cryptoContext):
 def pairwise_mac(cipher, plaintext, number_ciphers, cryptoContext):
     # assert cipher.cv.shape[1] == plaintext.cv.shape[1]
     # print("cipher size", cipher.cv.shape, "plaintext size", plaintext.cv.shape)
-    if cipher.is_ext and (cipher.cur_limbs != plaintext.cur_limbs):
-        cv_ = torch.cat([plaintext.cv0()[:, :, :cipher.cur_limbs, :], plaintext.cv0()[:, :, plaintext.cur_limbs:, :]], dim=2)
-        tmp_pt = plaintext.cipher_like(cv_)
-        plaintext = tmp_pt
+    if cipher.cur_limbs != plaintext.cur_limbs:
+        warnings.warn(
+            f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function",
+            Warning,
+        )
+    ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
+    res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
     res = torch.batched_pairwise_mac(
-        cipher.cv,
-        plaintext.cv,
-        cryptoContext.QplusP_map[cipher.cur_limbs],
-        cryptoContext.QbarretRatioplusPbarretRatio_map[cipher.cur_limbs],
-        cryptoContext.QbarretKplusPbarretK_map[cipher.cur_limbs],
+        res0.cv,
+        res1.cv,
+        cryptoContext.QplusP_map[res0.cur_limbs],
+        cryptoContext.QbarretRatioplusPbarretRatio_map[res0.cur_limbs],
+        cryptoContext.QbarretKplusPbarretK_map[res0.cur_limbs],
         1,
         number_ciphers,
-        cipher.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
+        res0.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
         cryptoContext.N
     )
-    return cipher.cipher_like(
+    return res0.cipher_like(
         res,
-        scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
-        noise_deg=cipher.noise_deg + plaintext.noise_deg,
+        scaling_factor=res0.scaling_factor * res1.scaling_factor,
+        noise_deg=res0.noise_deg + res1.noise_deg,
     )
 
 @decorator_factory
 def batched_pairwise_mac(cipher, plaintext, number_batches, number_ciphers, cryptoContext):
     # assert cipher.cv.shape[1] == plaintext.cv.shape[1]
     # print("cipher size", cipher.cv.shape, "plaintext size", plaintext.cv.shape)
-    if cipher.is_ext and (cipher.cur_limbs != plaintext.cur_limbs):
-        cv_ = torch.cat([plaintext.cv0()[:, :, :cipher.cur_limbs, :], plaintext.cv0()[:, :, plaintext.cur_limbs:, :]], dim=2)
-        tmp_pt = plaintext.cipher_like(cv_)
-        plaintext = tmp_pt
+    if cipher.cur_limbs != plaintext.cur_limbs:
+        warnings.warn(
+            f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function",
+            Warning,
+        )
+    ctmorphed = plaintext.cipher_like(plaintext.cv)  # MorphPlaintext in openfhe
+    res0, res1 = _adjust_for_mult(cipher, ctmorphed, cryptoContext)
+
     res = torch.batched_pairwise_mac(
-        cipher.cv,
-        plaintext.cv,
-        cryptoContext.QplusP_map[cipher.cur_limbs],
-        cryptoContext.QbarretRatioplusPbarretRatio_map[cipher.cur_limbs],
-        cryptoContext.QbarretKplusPbarretK_map[cipher.cur_limbs],
+        res0.cv,
+        res1.cv,
+        cryptoContext.QplusP_map[res0.cur_limbs],
+        cryptoContext.QbarretRatioplusPbarretRatio_map[res0.cur_limbs],
+        cryptoContext.QbarretKplusPbarretK_map[res0.cur_limbs],
         number_batches,
         number_ciphers,
-        cipher.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
+        res0.cur_limbs + (cryptoContext.K if cipher.is_ext else 0),
         cryptoContext.N,
     )
-    return cipher.cipher_like(
+    return res0.cipher_like(
         res,
-        scaling_factor=cipher.scaling_factor * plaintext.scaling_factor,
-        noise_deg=cipher.noise_deg + plaintext.noise_deg,
+        scaling_factor=res0.scaling_factor * res1.scaling_factor,
+        noise_deg=res0.noise_deg + res1.noise_deg,
     )
 @decorator_factory
 def homo_cpmul_broadcast_pt(cipher, plaintext, number_ciphers, cryptoContext):
     assert cipher.noise_deg == plaintext.noise_deg, f"noise_deg is not equal, {cipher.noise_deg} != {plaintext.noise_deg}"
     assert cipher.is_ext == plaintext.is_ext, f"is_ext is not equal, {cipher.is_ext} != {plaintext.is_ext}"
+    assert cipher.cur_limbs == plaintext.cur_limbs, f"limbs unequal! cipher.cur_limbs = {cipher.cur_limbs}, plaintext.l = {plaintext.cur_limbs}, call adjust limbs function" # todo: case != is not supported yet
+
     res = torch.cpmul_broadcast_pt(
         cipher.cv,
         plaintext.cv,

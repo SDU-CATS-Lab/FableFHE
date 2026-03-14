@@ -875,7 +875,9 @@ def homo_mul_pt_pairwise(cipher: Cipher, plaintext: Plaintext, cryptoContext):
             # cipher.cur_limbs != plaintext.cur_limbs
             # or # to support requirement for bootstrapping with different remaining limbs orignally
             res0.noise_deg != res1.noise_deg
-            or res0.scaling_factor != res1.scaling_factor
+            # or cipher.scaling_factor != plaintext.scaling_factor
+            or (
+            abs(1 - res0.scaling_factor / res1.scaling_factor) > 1e-8)  # to avoid precision issue from composite rescaling
             or res0.is_ext != res1.is_ext
         ):
             raise ValueError(

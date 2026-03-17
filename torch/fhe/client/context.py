@@ -440,12 +440,18 @@ class __FOR_SAVE_ONLY_Context:
 
         def _bitrev_indices(k: int) -> np.ndarray:
             n = 1 << k
+            if k <= 1:
+                return np.arange(n, dtype=np.uint32)
+
             rev = np.arange(n, dtype=np.uint32)
             bits = np.arange(k, dtype=np.uint32)
-            rev = ((rev[:, None] >> bits) & 1).dot(1 << (k-1-bits))
+            rev = ((rev[:, None] >> bits) & 1).dot(1 << (k - 1 - bits))
             return rev
 
-        self.encode_bitrev_indices = {log_slot: _bitrev_indices(log_slot) for log_slot in range(2, self.logN)}
+        self.encode_bitrev_indices = {
+            log_slot: _bitrev_indices(log_slot)
+            for log_slot in range(0, self.logN)
+        }
 
 
         # for cuda context

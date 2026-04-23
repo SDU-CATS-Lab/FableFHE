@@ -43,6 +43,7 @@ class OpenFHEContext:
         self.publicKey = openfhe.DeserializePublicKeyString(content_map["publicKey"], openfhe.BINARY)
         self.secretKey = openfhe.DeserializePrivateKeyString(content_map["secretKey"], openfhe.BINARY)
         self.depth = content_map["depth"]
+        self.ckksDataType = content_map.get("ckksDataType", "REAL")
 
     def setup_for_debug(self, debug_keys, slots, level_budget):
         if slots != None and level_budget != None:
@@ -94,6 +95,10 @@ class OpenFHEContext:
         cipher.SetVectorOfData(data, x.cur_limbs)
         ptx = self.cc.Decrypt(cipher, self.secretKey)
 
+        if self.ckksDataType == "COMPLEX":
+            return torch.tensor(
+                ptx.GetCKKSPackedValue(), device=x.cv.device, dtype=torch.complex128
+            )
         return torch.tensor(
             ptx.GetRealPackedValue(), device=x.cv.device, dtype=torch.float64
         )

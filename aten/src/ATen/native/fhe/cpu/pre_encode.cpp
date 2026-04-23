@@ -6,7 +6,6 @@
 #include <ATen/ops/copy.h>
 #include <ATen/ops/empty.h>
 #include <ATen/ops/zeros.h>
-
 namespace at::native {
 
 Tensor pre_encode_cpu(
@@ -19,16 +18,34 @@ Tensor pre_encode_cpu(
 
   Tensor out = at::empty({slots}, input.options().dtype(kComplexDouble));
   Tensor workspace = at::zeros({slots}, input.options().dtype(kComplexDouble));
-  
-  auto input_ptr = input.data_ptr<double>();
-  auto workspace_ptr = workspace.data_ptr<complex<double>>();
 
-  for(int i = 0; i < input.numel(); ++i) {
-    workspace_ptr[i] = complex<double>(input_ptr[i], 0.0);
+  auto workspace_ptr = workspace.data_ptr<c10::complex<double>>();
+  if (input.is_complex()) {
+    AT_DISPATCH_COMPLEX_TYPES(
+        input.scalar_type(),
+        "pre_encode_cpu_input_copy_complex",
+        [&]() {
+          auto input_ptr = input.data_ptr<scalar_t>();
+          for (int64_t i = 0; i < input.numel(); ++i) {
+            workspace_ptr[i] =
+                c10::complex<double>(input_ptr[i].real(), input_ptr[i].imag());
+          }
+        });
+  } else {
+    AT_DISPATCH_FLOATING_TYPES(
+        input.scalar_type(),
+        "pre_encode_cpu_input_copy_real",
+        [&]() {
+          auto input_ptr = input.data_ptr<scalar_t>();
+          for (int64_t i = 0; i < input.numel(); ++i) {
+            workspace_ptr[i] = c10::complex<double>(input_ptr[i], 0.0);
+          }
+        });
   }
-  auto out_ptr = out.data_ptr<complex<double>>();
+
+  auto out_ptr = out.data_ptr<c10::complex<double>>();
   auto rotGroup_ptr = rotGroup.data_ptr<uint32_t>();
-  auto ksiPows_ptr = ksiPows.data_ptr<complex<double>>();
+  auto ksiPows_ptr = ksiPows.data_ptr<c10::complex<double>>();
   auto bitrev_ptr = bitrev.data_ptr<uint32_t>();
 
   auto vals_size = slots;
@@ -38,8 +55,8 @@ Tensor pre_encode_cpu(
     auto len_q = len_size << 2;
     auto gap = M / len_q;
 
-    for (size_t i = 0; i < vals_size; i += len_size) {
-      for (size_t j = 0; j < len_h; ++j) {
+    for (int64_t i = 0; i < vals_size; i += len_size) {
+      for (int64_t j = 0; j < len_h; ++j) {
         auto idx = (len_q - (rotGroup_ptr[j] % len_q)) * gap;
         auto u = workspace_ptr[i + j] + workspace_ptr[i + j + len_h];
         auto v = workspace_ptr[i + j] - workspace_ptr[i + j + len_h];
@@ -51,7 +68,7 @@ Tensor pre_encode_cpu(
     len_size >>= 1;
   }
 
-  for (size_t i = 0; i < vals_size; ++i) {
+  for (int64_t i = 0; i < vals_size; ++i) {
     out_ptr[i] = workspace_ptr[bitrev_ptr[i]] / vals_size;
   }
 

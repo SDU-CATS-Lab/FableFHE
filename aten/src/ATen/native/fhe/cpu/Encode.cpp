@@ -5,6 +5,7 @@
 #include <ATen/core/interned_strings.h>
 #include <ATen/ops/copy.h>
 #include <ATen/ops/empty.h>
+#include <ATen/ops/view_as_real.h>
 #include <ATen/ops/zeros.h>
 #include <iostream>
 #include <limits>
@@ -63,6 +64,35 @@ void new_fit_to_native_vector_host(
 
 } // namespace fhe
 namespace at::native {
+
+static Tensor canonicalize_encode_input_cpu(
+    const Tensor& input,
+    int64_t slots) {
+  TORCH_INTERNAL_ASSERT(
+      input.dim() == 1 || input.dim() == 2,
+      "encode_cpu expects 1D or 2D input, got dim=",
+      input.dim());
+
+  const auto expected_width = input.is_complex() ? slots : 2 * slots;
+  TORCH_INTERNAL_ASSERT(
+      input.size(-1) == expected_width,
+      "encode_cpu expects the trailing dimension to be ",
+      expected_width,
+      input.is_complex() ? " for complex input" : " for real input",
+      ", got ",
+      input.size(-1));
+
+  if (!input.is_complex()) {
+    return input.contiguous();
+  }
+
+  auto real_view = at::view_as_real(input);
+  if (input.dim() == 1) {
+    return real_view.reshape({slots * 2}).contiguous();
+  }
+  return real_view.reshape({input.size(0), slots * 2}).contiguous();
+}
+
 static void encode_template_cpu(
     Tensor& res,
     const Tensor& input,
@@ -147,17 +177,14 @@ Tensor encode_cpu(
     const Tensor& barret_k,
     const Tensor& power_of_roots_shoup,
     const Tensor& power_of_roots) {
-  TORCH_INTERNAL_ASSERT(
-      inverse_internal.dim() == 1 || inverse_internal.dim() == 2,
-      "encode_cpu expects 1D or 2D input, got dim=",
-      inverse_internal.dim());
+  auto canonical_input = canonicalize_encode_input_cpu(inverse_internal, slots);
 
-  if (inverse_internal.dim() == 1) {
+  if (canonical_input.dim() == 1) {
     Tensor out =
         at::zeros({cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
     encode_template_cpu(
         out,
-        inverse_internal,
+        canonical_input,
         max_int_diffs,
         N,
         cur_limbs,
@@ -173,11 +200,11 @@ Tensor encode_cpu(
     return out;
   }
 
-  const auto num_plaintext = inverse_internal.size(0);
+  const auto num_plaintext = canonical_input.size(0);
   Tensor out = at::zeros(
       {num_plaintext, cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
   for (int64_t i = 0; i < num_plaintext; ++i) {
-    auto input_view = inverse_internal[i].contiguous();
+    auto input_view = canonical_input[i];
     auto out_view = out[i];
     encode_template_cpu(
         out_view,

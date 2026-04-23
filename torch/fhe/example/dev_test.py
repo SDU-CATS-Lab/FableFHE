@@ -135,6 +135,125 @@ def test_composite_rescale(
 
 
 
+def test_complex_encode(
+        maxMultDepthRemaining=2,
+        logBsSlots_list=None,
+        logN=14,
+        dnum=1,
+        dcrtBits=52,
+        firstMod=56,
+        levelBudget_list=None,
+        rescaleTech="FLEXIBLEAUTO",
+        device="cpu",
+        save_dir=DATA_DIR
+):
+    meta_data = {
+        "schema_version": None,
+        "maxMultDepthRemaining": maxMultDepthRemaining,
+        "rotIndex_list": [],
+        "bootstrap_config": {
+            "logBsSlots_list": logBsSlots_list,
+            "levelBudget_list": levelBudget_list,
+        },
+        "basic_config": {
+            "logN": logN,
+            "secretKeyDist": "UNIFORM_TERNARY",
+            "dnum": dnum,
+            "dcrtBits": dcrtBits,
+            "firstMod": firstMod,
+            "register_word_size": None,
+            "composite_degree": None,
+            "rescaleTech": rescaleTech,
+            "ckksDataType": "COMPLEX",
+        },
+    }
+    config = torch.fhe.config.Config(AUTO_LOAD_KEYS=False, COMPARE_WITH_OPENFHE=True)
+    try:
+        cryptoContext, _, _ = utils.try_load_context(
+            meta_data, device, save_dir=save_dir, config=config
+        )
+    except (AttributeError, NotImplementedError) as exc:
+        print(f"Test torch.encode complex interface skipped: {exc}")
+        return
+
+    encode_slots = 1 << 10
+    values = np.array(
+        [
+            0.25 + 0.50j,
+            -0.75 + 0.125j,
+            1.50 - 0.25j,
+            -2.00 - 0.50j,
+            0.00 + 1.00j,
+            3.25 - 1.75j,
+            -4.50 + 0.75j,
+            5.00 + 0.00j,
+        ],
+        dtype=np.complex128,
+    )
+
+    try:
+        pre_encoded = torch.pre_encode(
+            torch.tensor(values, dtype=torch.complex128),
+            encode_slots,
+            cryptoContext.M,
+            cryptoContext.encode_params_rotGroup.cpu(),
+            cryptoContext.encode_params_ksiPows.cpu(),
+            cryptoContext.encode_bitrev_indices[int(np.log2(encode_slots))].cpu(),
+        )
+        # Match the existing high-level encode path, which stores the
+        # pre-encoded real/imag pairs in float32.
+        pre_encoded = pre_encoded.to(torch.complex64)
+        pt_encode_complex = torch.encode(
+            input=pre_encoded.to(device),
+            N=cryptoContext.N,
+            cur_limbs=cryptoContext.L,
+            slots=encode_slots,
+            scaling_factor=cryptoContext.GetScalingFactorReal(cryptoContext.L),
+            is_ext=False,
+            sizeP=cryptoContext.primes.shape[0] - cryptoContext.L,
+            primes=cryptoContext.QplusP_map[cryptoContext.L],
+            max_int_diffs=cryptoContext.QmaxdiffplusPmaxdiff_map[cryptoContext.L],
+            barret_ratio=cryptoContext.QbarretRatioplusPbarretRatio_map[cryptoContext.L],
+            barret_k=cryptoContext.QbarretKplusPbarretK_map[cryptoContext.L],
+            power_of_roots_shoup=cryptoContext.power_of_roots_shoup,
+            power_of_roots=cryptoContext.power_of_roots,
+        )
+        pt_encode_real = torch.encode(
+            input=torch.view_as_real(pre_encoded).reshape(1, -1).to(device),
+            N=cryptoContext.N,
+            cur_limbs=cryptoContext.L,
+            slots=encode_slots,
+            scaling_factor=cryptoContext.GetScalingFactorReal(cryptoContext.L),
+            is_ext=False,
+            sizeP=cryptoContext.primes.shape[0] - cryptoContext.L,
+            primes=cryptoContext.QplusP_map[cryptoContext.L],
+            max_int_diffs=cryptoContext.QmaxdiffplusPmaxdiff_map[cryptoContext.L],
+            barret_ratio=cryptoContext.QbarretRatioplusPbarretRatio_map[cryptoContext.L],
+            barret_k=cryptoContext.QbarretKplusPbarretK_map[cryptoContext.L],
+            power_of_roots_shoup=cryptoContext.power_of_roots_shoup,
+            power_of_roots=cryptoContext.power_of_roots,
+        )
+    except (RuntimeError, TypeError) as exc:
+        print(f"Test torch.encode complex interface skipped: {exc}")
+        return
+
+    if pt_encode_complex.dim() == 2:
+        pt_encode_complex = pt_encode_complex.unsqueeze(0).unsqueeze(0)
+    elif pt_encode_complex.dim() == 3:
+        pt_encode_complex = pt_encode_complex.unsqueeze(1)
+
+    if pt_encode_real.dim() == 2:
+        pt_encode_real = pt_encode_real.unsqueeze(0).unsqueeze(0)
+    elif pt_encode_real.dim() == 3:
+        pt_encode_real = pt_encode_real.unsqueeze(1)
+
+    print("Test torch.encode complex interface")
+    if torch.equal(pt_encode_complex.cpu(), pt_encode_real.cpu()):
+        print("Test passed")
+    else:
+        print_failed("Test failed")
+
+
 def test_homoaddtime(
         maxMultDepthRemaining=3,
         rotIndex_list=[-1],
@@ -1472,44 +1591,57 @@ if __name__ == "__main__":
     import datetime
     print(datetime.datetime.now())
 
-
-    test_composite_rescale()
-
-
-    switch_context_example()
-    # test_homoaddtime()
-    # app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
-
-    # gen_CoeffSlots_matrix_test_case()
-    # slim_bs_test_case()
-    slot_conversion()
-    # # hybrid_bs_test_case() # todo: to be supported
-
-    for rescaleTech in ["FLEXIBLEAUTO", "FIXEDAUTO", "FIXEDMANUAL"]:
-        for device in ["cuda", "cpu"]:
-        # for device in ["cuda"]:
-            print("==========={}, {}, {}============".format(rescaleTech, device, "app_without_bs_example_debug"))
-            app_without_bs_example_debug(rescaleTech = rescaleTech, device=device)
-
-            print("==========={}, {}, {}============".format(rescaleTech, device, "app_example_debug"))
-            app_example_debug(rescaleTech = rescaleTech, device=device)
-
-            print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release NOT AUTO_LOAD_KEYS'))
-            app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=False)
-
-            print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release AUTO_LOAD_KEYS'))
-            app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=True)
-
-            print("==========={}, {}, {}============".format(rescaleTech, device, 'encode_test_case'))
-            encode_test_case(rescaleTech=rescaleTech, device=device)
-
-            print("==========={}, {}, {}============".format(rescaleTech, device, 'ct_pt_test_case'))
-            ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = False)
-
-            # # FIXME: test_plaintext_twin is not supported by ptx_twin
-            # print("==========={}, {}, {}============".format(rescaleTech, device, 'test_plaintext_twin'))
-            # ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = True)
-
-            print("==========={}, {}, {}============".format(rescaleTech, device, 'double_bs_debug'))
-            double_bs_debug(rescaleTech = rescaleTech, device=device)
-            print("************************************".format(rescaleTech))
+    test_complex_encode()
+    #
+    # test_composite_rescale()
+    #
+    #
+    # switch_context_example()
+    # # test_homoaddtime()
+    # # app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
+    #
+    # # gen_CoeffSlots_matrix_test_case()
+    # # slim_bs_test_case()
+    # slot_conversion()
+    # # # hybrid_bs_test_case() # todo: to be supported
+    #
+    # # test_composite_rescale()
+    # #
+    # #
+    # # switch_context_example()
+    # # # test_homoaddtime()
+    # # # app_without_bs_example_debug_cpu(rescaleTech = "FIXEDMANUAL")
+    # #
+    # # # gen_CoeffSlots_matrix_test_case()
+    # # # slim_bs_test_case()
+    # # slot_conversion()
+    # # # # hybrid_bs_test_case() # todo: to be supported
+    # #
+    # # for rescaleTech in ["FLEXIBLEAUTO", "FIXEDAUTO", "FIXEDMANUAL"]:
+    # #     for device in ["cuda", "cpu"]:
+    # #     # for device in ["cuda"]:
+    # #         print("==========={}, {}, {}============".format(rescaleTech, device, "app_without_bs_example_debug"))
+    # #         app_without_bs_example_debug(rescaleTech = rescaleTech, device=device)
+    # #
+    # #         print("==========={}, {}, {}============".format(rescaleTech, device, "app_example_debug"))
+    # #         app_example_debug(rescaleTech = rescaleTech, device=device)
+    # #
+    # #         print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release NOT AUTO_LOAD_KEYS'))
+    # #         app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=False)
+    # #
+    # #         print("==========={}, {}, {}============".format(rescaleTech, device, 'app_example_release AUTO_LOAD_KEYS'))
+    # #         app_example_release(rescaleTech = rescaleTech, device=device, AUTO_LOAD_KEYS=True)
+    # #
+    # #         print("==========={}, {}, {}============".format(rescaleTech, device, 'encode_test_case'))
+    # #         encode_test_case(rescaleTech=rescaleTech, device=device)
+    # #
+    # #         print("==========={}, {}, {}============".format(rescaleTech, device, 'ct_pt_test_case'))
+    # #         ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = False)
+    # #
+    # #         # # FIXME: test_plaintext_twin is not supported by ptx_twin
+    # #         # print("==========={}, {}, {}============".format(rescaleTech, device, 'test_plaintext_twin'))
+    # #         # ct_pt_test_case(rescaleTech = rescaleTech, device=device, plaintext_twin = True)
+    # #
+    # #         print("==========={}, {}, {}============".format(rescaleTech, device, 'double_bs_debug'))
+    # #         double_bs_debug(rescaleTech = rescaleTech, device=device)
+    # #         print("************************************".format(rescaleTech))

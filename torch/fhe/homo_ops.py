@@ -1043,7 +1043,6 @@ def encode(
         print(f"Invalid input type: {type(x)}")
         raise ValueError("Invalid input type")
 
-
     if cryptoContext.rescaleTech == "FLEXIBLEAUTOEXT":
         scaling_factor = cryptoContext.GetScalingFactorRealBig(cur_limbs)
     else:

@@ -7,7 +7,6 @@ import torch
 
 DATA_DIR = os.environ["DATA_DIR"]
 
-
 # def _fft_special_inv(vals, M, rotGroup, ksiPows, bitrev):
 #     vals_size = len(vals)
 #     len_size = vals_size
@@ -32,22 +31,23 @@ DATA_DIR = os.environ["DATA_DIR"]
 
 
 def pre_encode(x, slots, cryptoContext):
-
-    inverse = x
+    inverse = np.asarray(x)
 
     if slots < len(inverse):
         raise ValueError(f"The number of slots [{slots}] is less than the size of data [{len(inverse)}]")
 
+    input_dtype = torch.complex128 if np.iscomplexobj(inverse) else torch.double
     inverse_complex = torch.pre_encode(
-        torch.tensor(inverse, dtype=torch.double),
+        torch.as_tensor(inverse, dtype=input_dtype),
         slots,
         cryptoContext.M,
         cryptoContext.encode_params_rotGroup,
         cryptoContext.encode_params_ksiPows,
         cryptoContext.encode_bitrev_indices[int(math.log2(slots))]
     )
+    inverse_complex = inverse_complex.detach().cpu().numpy()
 
-    inverse_array = np.array(inverse_complex, dtype=np.complex128).view(np.float64).astype(np.float32)
+    inverse_array = np.asarray(inverse_complex, dtype=np.complex128).view(np.float64).astype(np.float32)
 
     inverse_array = inverse_array.reshape(1, -1)
     max_encoded_value = np.max(np.abs(inverse_array))
@@ -126,7 +126,6 @@ def save_encoded_vals():
             val.cv = [val.cv[0].cpu().numpy()]
         with open(file_path, "wb") as f:
             pickle.dump(end_encoded_vals, f)
-
 
 
 

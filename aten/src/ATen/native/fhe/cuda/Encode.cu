@@ -7,6 +7,7 @@
 #include <ATen/native/cuda/thread_constants.h>
 #include <ATen/ops/copy.h>
 #include <ATen/ops/empty.h>
+#include <ATen/ops/view_as_real.h>
 #include <ATen/ops/zeros.h>
 #include "ATen/native/fhe/cuda/CommonOperation.h"
 #include "ATen/native/fhe/cuda/Utils.cuh"
@@ -71,6 +72,35 @@ __global__ void new_fit_to_native_vector_kernel(
 } // namespace fhe
 
 namespace at::native {
+
+static Tensor canonicalize_encode_input_cuda(
+    const Tensor& input,
+    int64_t slots) {
+  TORCH_INTERNAL_ASSERT(
+      input.dim() == 1 || input.dim() == 2,
+      "encode_cuda expects 1D or 2D input, got dim=",
+      input.dim());
+
+  const auto expected_width = input.is_complex() ? slots : 2 * slots;
+  TORCH_INTERNAL_ASSERT(
+      input.size(-1) == expected_width,
+      "encode_cuda expects the trailing dimension to be ",
+      expected_width,
+      input.is_complex() ? " for complex input" : " for real input",
+      ", got ",
+      input.size(-1));
+
+  if (!input.is_complex()) {
+    return input.dim() == 1 ? input.reshape({1, 2 * slots}).contiguous()
+                            : input.contiguous();
+  }
+
+  auto real_view = at::view_as_real(input);
+  if (input.dim() == 1) {
+    return real_view.reshape({1, slots * 2}).contiguous();
+  }
+  return real_view.reshape({input.size(0), slots * 2}).contiguous();
+}
 
 static void encode_template(
     Tensor& res,
@@ -177,8 +207,8 @@ Tensor encode_cuda(
     const Tensor& barret_k,
     const Tensor& power_of_roots_shoup,
     const Tensor& power_of_roots) {
-  TORCH_INTERNAL_ASSERT(inverse_internal.dim() == 2);
-  auto num_plaintext = inverse_internal.size(0);
+  auto canonical_input = canonicalize_encode_input_cuda(inverse_internal, slots);
+  auto num_plaintext = canonical_input.size(0);
   Tensor out = at::zeros({num_plaintext, cur_limbs + (is_ext ? sizeP : 0), N}, primes.options());
 
   // for (size_t i = 0; i < num_plaintext; ++i) {
@@ -186,7 +216,7 @@ Tensor encode_cuda(
   //   auto out_view = out[i];
   encode_template(
       out,
-      inverse_internal,
+      canonical_input,
       max_int_diffs,
       N,
       cur_limbs,

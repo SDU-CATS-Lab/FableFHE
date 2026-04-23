@@ -19,6 +19,7 @@ def gen_contexts(
     rescaleTech,
     save_dir,
     config,
+    ckksDataType="REAL",
     dim1=[0, 0],
 ):
 
@@ -34,7 +35,7 @@ def gen_contexts(
         firstMod,
         secretKeyDist,
         rescaleTech,
-        config.label(),
+        f"{ckksDataType}_{config.label()}",
     )
 
     GPUFHE_path = save_dir + "/GPU-FHE-CONTEXT" + save_path_meta
@@ -92,6 +93,17 @@ def gen_contexts(
     parameters.SetRingDim(int(2**logN))
     parameters.SetSecurityLevel(openfhe.SecurityLevel.HEStd_NotSet)
     parameters.SetKeySwitchTechnique(openfhe.KeySwitchTechnique.HYBRID)
+    if hasattr(openfhe, "CKKSDataType") and hasattr(parameters, "SetCKKSDataType"):
+        CKKSDataType_MAP = {
+            "REAL": openfhe.CKKSDataType.REAL,
+            "COMPLEX": openfhe.CKKSDataType.COMPLEX,
+        }
+        parameters.SetCKKSDataType(CKKSDataType_MAP[ckksDataType])
+    elif ckksDataType != "REAL":
+        raise AttributeError(
+            "The linked OpenFHE binding does not expose CKKSDataType/SetCKKSDataType, "
+            "so COMPLEX CKKS contexts cannot be generated."
+        )
 
     cc = openfhe.GenCryptoContext(parameters)
     cc.Enable(openfhe.PKESchemeFeature.PKE)
@@ -127,6 +139,7 @@ def gen_contexts(
     openfheMembers["publicKey"] = openfhe.Serialize(keys.publicKey, openfhe.BINARY)
     openfheMembers["secretKey"] = openfhe.Serialize(keys.secretKey, openfhe.BINARY)
     openfheMembers["depth"] = depth
+    openfheMembers["ckksDataType"] = ckksDataType
     # with open(OPENFHE_path, "wb") as file:
     #     pickle.dump(openfheMembers, file)
     # del openfheMembers
@@ -204,6 +217,7 @@ def gen_contexts(
         boot_cnst_map,
         secretKeyDist,
         rescaleTech,
+        ckksDataType,
         dim1,
         config
     )

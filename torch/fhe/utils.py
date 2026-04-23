@@ -128,6 +128,7 @@ def try_load_context(
     dcrtBits = md.basic_config.dcrtBits
     firstMod = md.basic_config.firstMod
     rescaleTech = md.basic_config.rescaleTech
+    ckksDataType = getattr(md.basic_config, "ckksDataType", "REAL")
     register_word_size = 64
     composite_degree = 1
     if rescaleTech =="COMPOSITESCALINGAUTO":
@@ -162,7 +163,7 @@ def try_load_context(
         firstMod,
         secretKeyDist,
         rescaleTech,
-        config.label(),
+        f"{ckksDataType}_{config.label()}",
     )
     print("Loading context from: ", load_path)
 
@@ -180,7 +181,7 @@ def try_load_context(
             firstMod,
             secretKeyDist,
             rescaleTech,
-            config.label(),
+            f"{ckksDataType}_{config.label()}",
         )
     )
 
@@ -202,6 +203,7 @@ def try_load_context(
             rescaleTech=rescaleTech,
             save_dir=save_dir,
             config=config,
+            ckksDataType=ckksDataType,
         )
 
     with open(load_path, "rb") as file:

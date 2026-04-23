@@ -28,6 +28,7 @@ class __FOR_SAVE_ONLY_Context:
         boot_cnst_map=None,
         secretKeyDist=None,
         rescaleTech=None,
+        ckksDataType="REAL",
         dim1=None,
         config=None,
         h=64,
@@ -39,6 +40,7 @@ class __FOR_SAVE_ONLY_Context:
         self.logBsSlots_list = logBsSlots_list
         self.secretKeyDist = secretKeyDist
         self.rescaleTech = rescaleTech
+        self.ckksDataType = ckksDataType
         self.BsContext_map = {}
         self.specialMod = specialMod
 
